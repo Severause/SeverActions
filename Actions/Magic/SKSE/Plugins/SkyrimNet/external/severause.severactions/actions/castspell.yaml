@@ -1,6 +1,6 @@
 customCategory: magic
 name: CastSpell
-description: "Use when the speaker casts one spell they know right now, outside a fight, asked and agreeing or on their own in this line: mending a friend's wound, a light for a dark passage, a ward before a door, a firebolt at a beast on the road. Not for readying a spell 'in case', a threat, or talk about magic, and never to start a fight with a person (Combat). A heal on a wounded target repeats until they are whole or the caster runs out of magicka."
+description: "Use when the speaker casts one spell they know right now, outside a fight, asked and agreeing or on their own in this line: mending a friend's wound, a light for a dark passage, a firebolt at a wolf. Not for readying a spell 'in case', a threat or talk about magic, and never to start a fight with a person (Combat). A spell meant for the living is not cast on a corpse. A heal repeats until the target is whole, it stops helping or magicka runs out."
 questEditorId: SeverActions
 scriptName: SeverActions_SpellCast
 executionFunctionName: CastSpell_Execute
@@ -10,7 +10,7 @@ parameterMapping:
     description: the actor raising their hand to work the magic
   - type: dynamic
     name: spellName
-    description: "the spell to cast, exactly as listed under the speaker's known spells (e.g. 'Healing', 'Healing Hands', 'Flames'). Match the delivery to the target: a self-only spell such as 'Healing' or 'Oakflesh' affects only the caster, so to heal or ward someone else pick a touch or aimed spell ('Healing Hands', 'Close Wounds')"
+    description: "the spell's name alone, exactly as listed under the speaker's known spells, without the words in parentheses after it (e.g. 'Healing', 'Healing Hands', 'Flames'). Match the spell to the target: one marked 'on the caster' lands on the caster, so to heal or ward someone else pick a healing or warding spell not marked so ('Healing Hands', 'Heal Other'); a harmful spell hurts whoever it hits, whatever its school, and is never cast at a friend"
   - type: dynamic
     name: targetName
     description: "the name of the person or creature to cast at; 'self' for the caster; '0' to cast straight ahead or for a self-only spell"
@@ -23,7 +23,7 @@ parameterMapping:
   - type: static
     value: true
     name: bHealToFull
-    description: Static bool - for Restoration heals, keep casting until target is fully healed or caster is out of magicka
+    description: Static bool - for Restoration heals, keep casting until target is fully healed, the heal stops helping or caster is out of magicka
   - type: static
     value: true
     name: bUseMagicka

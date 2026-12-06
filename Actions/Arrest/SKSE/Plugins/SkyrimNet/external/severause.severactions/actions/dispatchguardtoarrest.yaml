@@ -1,6 +1,6 @@
 customCategory: arrest
 name: DispatchGuardToArrest
-description: "Use when the speaker, a guard, is ordered in this line to go and bring in a named person who is somewhere else, or commits to going after them now; they leave at once and may be gone a long while. With a sender named, the prisoner is brought back to that person for judgment; otherwise straight to jail. Not for wishes that someone be arrested, talk about who is wanted, or a suspect with no name. A suspect here is ArrestNPC; {{ player.name }} is ArrestPlayer."
+description: "Use when the speaker, a guard, is ordered in this line to go now and arrest a named person who is somewhere else, or commits to going after them now; they leave at once and may be gone a long while. With a sender named, the prisoner is brought back to that person for judgment; otherwise straight to jail. Not for fetching someone who is not to be arrested, an arrest set for later, wishes that someone be arrested, talk about who is wanted, or a suspect with no name. A suspect here is ArrestNPC; {{ player.name }} is ArrestPlayer."
 questEditorId: SeverActions
 scriptName: SeverActions_Arrest
 executionFunctionName: DispatchGuardToArrest_Execute
@@ -10,7 +10,7 @@ parameterMapping:
     description: the guard heading out on the errand
   - type: dynamic
     name: targetName
-    description: "full name of the person to bring in, exactly as known"
+    description: "full name of the person to arrest, exactly as known"
   - type: dynamic
     name: senderName
     description: "name of whoever ordered the arrest and will judge the prisoner, or 'player' if the player gave the order; leave empty to take the prisoner straight to jail"

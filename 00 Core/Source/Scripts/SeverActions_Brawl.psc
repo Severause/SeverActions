@@ -666,6 +666,7 @@ Function StripTeammateForBrawl(Actor a)
         StorageUtil.SetIntValue(a, "SeverBrawl_WasTeammate", 1)
         StorageUtil.FormListAdd(self, "SeverBrawl_StrippedTeammates", a, False)
         a.SetPlayerTeammate(false, false)
+        a.SendModEvent("SeverActions_FollowerParked", "brawl", 1.0)
         Debug.Trace("[SeverBrawl] StripTeammateForBrawl: cleared IsPlayerTeammate on " + a.GetDisplayName())
     EndIf
     ; NFF suppresses combat for a follower it seats, whatever flag we clear (StartCombat is silently
@@ -712,6 +713,7 @@ Function RestoreTeammateAfterBrawl(Actor a)
     ; Restore at once, or TeammateMonitor reads the strip as a dismiss and untracks them.
     If wasTeammate
         a.SetPlayerTeammate(true, false)
+        a.SendModEvent("SeverActions_FollowerParked", "brawl", 0.0)
     EndIf
     ; Leave NFF's spar faction directly: the controller's SparEnd services NFF's own spar flow,
     ; which we never entered.
@@ -913,6 +915,7 @@ Function _RestoreAfterReload(Actor a)
         Return
     EndIf
     a.SetPlayerTeammate(true, false)
+    a.SendModEvent("SeverActions_FollowerParked", "brawl", 0.0)
     ; The spar-faction membership and its marker both persist in the save.
     If Math.LogicalAnd(bits, STRIP_SPAR_FACTION) != 0
         _LeaveSparFaction(a)

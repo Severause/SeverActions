@@ -1,6 +1,6 @@
 customCategory: sa_journeys
 name: TravelToPlace
-description: "Use only when the speaker sets off for a place in this very line, going ahead of {{ player.name }} or without them: {{ player.name }} sends them on ('go to…', 'meet me at…', 'wait for me at…'), the speaker goes ahead to wait there for {{ player.name }}, or the speaker takes their leave now on business of their own. Not for plans or possibilities ('we could', 'maybe', 'someday', 'tomorrow'), questions, or a place just being mentioned. Not for going together: someone already walking with {{ player.name }} simply comes along, and agreeing now to come along is TagAlong or Companionship. {{ player.name }}'s camp or base is Camping; a nearby spot (upstairs, outside, the bar) is fine."
+description: "Use only when the speaker sets off for a place in this very line, going ahead of {{ player.name }} or without them: {{ player.name }} sends them on ('go to…', 'meet me at…', 'wait for me at…'), the speaker goes ahead to wait there for {{ player.name }}, or the speaker takes their leave now on business of their own. Not for plans or possibilities ('we could', 'maybe', 'someday', 'tomorrow'), questions, or a place just being mentioned. Not for going together: someone already walking with {{ player.name }} simply comes along, and agreeing now to come along is TagAlong or Companionship. Not for going to fetch someone or carry word to them. {{ player.name }}'s camp or base is Camping; a nearby spot (upstairs, outside, the bar) is fine."
 questEditorId: SeverActions
 scriptName: SeverActions_Travel
 executionFunctionName: TravelToPlaceWith
@@ -86,9 +86,8 @@ eligibilityRules:
     logicalOperator: "AND"
     required: true
   - conditions:
-      # Guards in the middle of an SA arrest or dispatch. is_busy covers a live
-      # one; this also covers the time after a load, when the task stands and
-      # busy is not set again. Custom decorator, read by FormID: "" = free.
+      # Guards in the middle of an SA arrest or dispatch, from the store (is_busy
+      # is SkyrimNet's mark, which lapses). Read by FormID: "" = free.
       - decoratorName: "sever_is_dispatched"
         arguments: ["currentActor"]
         comparisonOperator: "=="
@@ -104,6 +103,15 @@ eligibilityRules:
       # IS the prisoner), ModifyArousal and ModifyArousalSLO. See the
       # is_kidnap_victim bullet in CLAUDE.md.
       - decoratorName: "is_kidnap_victim"
+        arguments: ["currentActor"]
+        comparisonOperator: "=="
+        expectedValue: ""
+    logicalOperator: "AND"
+    required: true
+  - conditions:
+      # Walking for an IntelEngine task: its packages would outrank this, and its
+      # own actions end it. "" = not on one.
+      - decoratorName: "sever_on_errand"
         arguments: ["currentActor"]
         comparisonOperator: "=="
         expectedValue: ""

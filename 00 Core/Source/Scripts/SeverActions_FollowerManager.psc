@@ -535,6 +535,7 @@ Int Property HELD_GUARD_SEAT      = 128 AutoReadOnly
 Int Property HELD_FURNITURE       = 1024 AutoReadOnly
 Int Property HELD_WFP_STAMP       = 8192 AutoReadOnly
 Int Property HELD_WFP_SET         = 16384 AutoReadOnly
+Int Property HELD_ERRAND          = 32768 AutoReadOnly
 Int Property HELD_HANDS_OFF       = 1048576 AutoReadOnly
 Int Property HELD_UNLED_TRACKING  = 2097152 AutoReadOnly
 Int Property HELD_NFF_MANAGED     = 4194304 AutoReadOnly
@@ -838,6 +839,8 @@ EndFunction
 ; tick 0.1s after Maintenance().
 Function RunDeferredMaintenance()
     Debug.Trace("[SeverActions_FollowerManager] Running deferred maintenance...")
+    ; Read first: a pass a save suspended below this line reports the session it began in.
+    Int loadPassToken = SeverActionsNativeExt2.SituationMonitor_LoadPassToken()
     ; Real seconds per step (the summary at the end): the Follow script is busy until this ends, so a
     ; follow command given right after a load waits behind it.
     Float tm0 = SeverActionsNativeExt2.Kernel_RealTime()
@@ -856,6 +859,8 @@ Function RunDeferredMaintenance()
     ; packages fight their framework (FollowDriftMonitor cancels the player's
     ; Wait, CellCatchup drags them).
     ReconcileTrackOnlyOwnership()
+    ; The same for a tag-along off the roster.
+    ReleaseTakenOverCasuals()
     Float tm3 = SeverActionsNativeExt2.Kernel_RealTime()
 
     ; The reverse: adopt NFF followers SA never rostered (recruited off-cell, or a
@@ -1004,6 +1009,8 @@ Function RunDeferredMaintenance()
         tm8 = SeverActionsNativeExt2.Kernel_RealTime()
         followSys.ReapplyFollowTracking(cachedFollowers)
     EndIf
+    ; After the re-apply, and without Follow too (the monitor would wait out its limit).
+    SeverActionsNativeExt2.SituationMonitor_NoteLoadPassDone(loadPassToken)
     Float tm9 = SeverActionsNativeExt2.Kernel_RealTime()
 
     ; An ActorUtil override survives in PapyrusUtil's cosave, but a cell transition or 3D unload
@@ -1293,10 +1300,10 @@ Function OnboardExternalTeammate(Actor akActor, Bool abSkipOpinionRebuild = fals
         return
     EndIf
 
-    ; RegisterFollower's refusals: a Final-Audit collector, and a bound captive
-    ; (kidnap phase >= 2) who would fight the hold pin. The native pre-filter
+    ; RegisterFollower's refusals: a Final-Audit collector the Levy will not let go, and a
+    ; bound captive (kidnap phase >= 2) who would fight the hold pin. The native pre-filter
     ; excludes them too; this is the authoritative gate for every entry point.
-    If SeverActionsNativeExt2.Venture_Audit_IsCollector(akActor)
+    If SeverActions_ModuleBase.AuditRefusesFollow(akActor)
         Debug.Trace("[SeverActions_FollowerManager] OnboardExternalTeammate: refusing Final-Audit collector " + akActor.GetDisplayName())
         return
     EndIf
@@ -1307,6 +1314,10 @@ Function OnboardExternalTeammate(Actor akActor, Bool abSkipOpinionRebuild = fals
 
     ; The ownership classification here and in _OnboardTrackingMode reads the DLL
     ; live (no memo), so an NFF seat made at the enlistment edge is already seen.
+
+    ; Before the gates below: a tag-along they keep off the roster is still someone
+    ; else's to lead now.
+    _ReleaseTakenOverCasual(akActor)
 
     If IsRegisteredFollower(akActor)
         If SeverActionsNativeExt2.Native_IsTrackOnlyFollower(akActor)
@@ -1374,7 +1385,13 @@ Function OnboardExternalTeammate(Actor akActor, Bool abSkipOpinionRebuild = fals
 
     ; Their framework drives follow now: drop every SA sandbox that would outrank
     ; it, and the schedule pool aliases too (StripSandboxesForFollow leaves those).
-    StripSandboxesForFollow(akActor)
+    ; A wait their framework set stands: the load-time adopt reaches followers left
+    ; waiting anywhere, and the strip's WaitingForPlayer 0 walks them to the player.
+    If _FrameworkWaits(akActor)
+        _StripSandboxesKeepWait(akActor)
+    Else
+        StripSandboxesForFollow(akActor)
+    EndIf
     ClearWorkSandboxForFollow(akActor)
     EmptySchedAliasesForFollow(akActor)
     Int calledEvt = ModEvent.Create("SeverActions_FollowerCalledByPlayer")
@@ -2060,9 +2077,8 @@ Function ReconcileTrackOnlyOwnership()
             Bool saLed = !SeverActionsNativeExt2.Native_IsTrackOnlyFollower(a) && (followPkg || aliasHeld)
             _SetRecruitUndo(a, UNDO_HANDS_OFF, (!saLed) as Int)
         EndIf
-        ; The mismatch is SA's flag or seat, never a leftover follow LinkedRef: the
-        ; release's StopSandbox zeroes WaitingForPlayer, ending a wait the owning
-        ; framework set. Follow.ReapplyFollowTracking clears the LinkedRef.
+        ; The mismatch is SA's flag or seat, never a leftover follow LinkedRef, which
+        ; Follow.ReapplyFollowTracking clears.
         If a && IsFollowHandsOff(a) && (SeverActionsNative.Native_GetHasFollowPkg(a) || aliasHeld)
             ; Release the claim FIRST: StopSandbox reads hasFollowPkg and, for an
             ; actor with no follower slot, re-registers SkyrimNet's FollowPlayer
@@ -2072,7 +2088,10 @@ Function ReconcileTrackOnlyOwnership()
                 ; The seat too: a pool alias's follow package re-applies natively on
                 ; cell load. ClearFollowerSlot evicts pool + legacy slot + overflow.
                 followSys.ClearFollowerSlot(a)
-                followSys.StopSandbox(a)
+                ; StopSandbox's WaitingForPlayer 0 would end a wait their framework set.
+                If !_FrameworkWaits(a)
+                    followSys.StopSandbox(a)
+                EndIf
                 followSys.SetActivelyFollowing(a, false)
             EndIf
             If SeverActionsNativeExt2.Native_IsTrackOnlyFollower(a)
@@ -2181,10 +2200,51 @@ Bool Function _NffLostSeat(Actor akActor)
         && SeverActionsNativeExt2.Native_GetFollowerOwner(akActor) == 0
 EndFunction
 
+Bool Function _ReleaseTakenOverCasual(Actor akActor)
+    {SA's wait and casual follow come off an NPC off the roster whom StartFollowing would no longer lead: another
+     framework owns her, or Tracking mode and she is a teammate. Called for every casual at load, and when a teammate
+     is detected: in OnboardExternalTeammate after its summoned, Audit-collector and bound-captive refusals and before
+     the roster and follower-faction gates (a teammate those refuse must not keep the seat). SA's own state only.
+     True when it released one.}
+    SeverActions_Follow followSys = GetFollowScript()
+    If !akActor || !followSys || IsRegisteredFollower(akActor)
+        Return false
+    EndIf
+    If !SeverActionsNative.Native_GetHasFollowPkg(akActor) && !followSys.IsInFollowerSlot(akActor)
+        Return false
+    EndIf
+    If !IsFollowHandsOff(akActor) || _UnledInTracking(akActor)
+        Return false
+    EndIf
+    _ReleaseSAWait(akActor)
+    _ReleaseCasualFollow(akActor)
+    akActor.EvaluatePackage()
+    Debug.Trace("[SeverActions_FollowerManager] " + akActor.GetDisplayName() + " is led elsewhere now (owner " + SeverActionsNativeExt2.Native_GetFollowerOwnerName(akActor) + ") - released SA's tag-along (seat, flag, wait)")
+    Return true
+EndFunction
+
+Function ReleaseTakenOverCasuals()
+    {Load-time self-heal (RunDeferredMaintenance), ReconcileTrackOnlyOwnership's twin for NPCs off the roster: a save
+     made while SA still led a tag-along another framework had taken over.}
+    Actor[] casuals = SeverActionsNativeExt.Native_GetCasualFollowers()
+    Int released = 0
+    Int i = 0
+    While i < casuals.Length
+        If _ReleaseTakenOverCasual(casuals[i])
+            released += 1
+        EndIf
+        i += 1
+    EndWhile
+    If released > 0
+        Debug.Trace("[SeverActions_FollowerManager] ReleaseTakenOverCasuals: released " + released + " tag-along(s) another framework leads")
+    EndIf
+EndFunction
+
 Function _ReleaseCasualFollow(Actor akActor)
-    {Releases SA's casual follow (the follow flag, the pool seat and the follow LinkedRef) from an NPC becoming a
-     follower SA does not lead (Tracking mode, D45). Once rostered, the flag would make SA the owner and
-     FollowDriftMonitor would fight their framework's follow until the next load's ReconcileTrackOnlyOwnership.}
+    {Releases SA's casual follow (the follow flag, the pool seat and the follow LinkedRef) from an NPC SA does not
+     lead: one becoming a follower in Tracking mode (D45), or a tag-along another framework took over
+     (_ReleaseTakenOverCasual). Once rostered, the flag would make SA the owner and FollowDriftMonitor would fight
+     their framework's follow until the next load's ReconcileTrackOnlyOwnership.}
     SeverActions_Follow followSys = GetFollowScript()
     If !akActor || !followSys || IsRegisteredFollower(akActor)
         Return
@@ -2483,6 +2543,9 @@ Function _OnUpdatePass()
                 ElseIf SeverActionsNativeExt2.Custody_IsHeld(checkActor)
                     ; Custody suspends the teammate flag too; the release restores it.
                     DebugMsg("Dismiss skipped (in custody): " + checkActor.GetDisplayName())
+                ElseIf !checkActor.IsPlayerTeammate() && _OnErrand(checkActor)
+                    ; IntelEngine takes the flag off until its task ends.
+                    DebugMsg("Dismiss skipped (on an IntelEngine task): " + checkActor.GetDisplayName())
                 ElseIf !checkActor.IsPlayerTeammate()
                     ; Usually a plain dismiss, but a custom follower's framework can keep
                     ; them following without the teammate flag: for a hands-off follower,
@@ -3018,6 +3081,9 @@ Function CheckTrackOnlyFollowerStatus()
                         ; teammate flag from the fighters and restore it at the end
                         ; (TeammateMonitor and CellCatchup carry the same gate).
                         DebugMsg("Track-only untrack SKIPPED: " + follower.GetDisplayName() + " is mid-brawl or mid-duel")
+                    ElseIf _OnErrand(follower)
+                        ; IntelEngine takes the flag off until its task ends.
+                        DebugMsg("Track-only untrack SKIPPED: " + follower.GetDisplayName() + " is on an IntelEngine task")
                     ElseIf IsStillFollowingByEvidence(follower)
                         ; Not a teammate but still following through their own
                         ; framework (see IsStillFollowingByEvidence).
@@ -3167,6 +3233,8 @@ Function ForceRemoveFollower(Actor akActor)
     If !akActor
         Return
     EndIf
+    ; Read before PurgeFollower clears the recruit undo it is judged on.
+    Bool saLed = WasSALedRecruit(akActor)
     Form origCSForm = SeverActionsNativeExt.Native_GetOrigCombatStyleForm(akActor)
     If origCSForm
         CombatStyle origCS = origCSForm as CombatStyle
@@ -3178,6 +3246,10 @@ Function ForceRemoveFollower(Actor akActor)
     EndIf
     RemoveHealerRole(akActor)
     PurgeFollower(akActor)
+    ; As the dismissal: the purge took the teammate flag off an outlaw still at their own aggression.
+    If saLed
+        SeverActionsNativeExt2.KeptPeace_Keep(akActor)
+    EndIf
     SeverActionsNative.Native_RemoveFollowerData(akActor)
     SeverActionsNative.Native_Outfit_RemoveActor(akActor)
     ; As in UnregisterFollower.
@@ -3222,6 +3294,8 @@ Function SoftResetFollower(Actor akActor)
         EndIf
 
         akActor.SetPlayerTeammate(false)
+        ; As the dismissal: an outlaw's own aggression attacks once the flag is off.
+        SeverActionsNativeExt2.KeptPeace_Keep(akActor)
     EndIf
 
     ; The outfit seat is SeverActions_Outfit's, kept while a lock or preset needs
@@ -3544,7 +3618,7 @@ Function RequestCompanion(Actor akActor)
     ; A teammate SA never rostered (a vanilla, NFF or custom-AI follower) is adopted: SetCompanion is not offered to one.
     Bool recruitNow = IsRegisteredFollower(akActor) || akActor.IsPlayerTeammate() || !SeverActionsNativeExt2.RecruitRequest_ShouldAsk(akActor)
     recruitNow = recruitNow || !CanRecruitMore()
-    recruitNow = recruitNow || SeverActionsNativeExt2.Venture_Audit_IsCollector(akActor) || SeverActionsNativeExt.Native_Kidnap_GetPhase(akActor) >= 2
+    recruitNow = recruitNow || SeverActions_ModuleBase.AuditRefusesFollow(akActor) || SeverActionsNativeExt.Native_Kidnap_GetPhase(akActor) >= 2
     If recruitNow || SeverActionsNativeExt2.Custody_IsHeld(akActor)
         RegisterFollower(akActor)
         Return
@@ -3596,9 +3670,11 @@ Function RegisterFollower(Actor akActor)
     If !akActor || akActor.IsDead()
         Return
     EndIf
-    ; The Final Audit is unrecruitable by design; eligibility already hides the
-    ; action, this guards direct calls.
-    If SeverActionsNativeExt2.Venture_Audit_IsCollector(akActor)
+    ; Step times in SeverActionsNative.log (ActionTiming.h); free calls.
+    SeverActionsNativeExt2.Kernel_TimeBegin("recruit", akActor)
+    ; The Final Audit's General and Legates never follow, its soldiers only with
+    ; enterpriseLevyRecruitable on; eligibility already hides the action, this guards direct calls.
+    If SeverActions_ModuleBase.AuditRefusesFollow(akActor)
         SkyrimNetApi.RegisterEvent("follower_recruit_failed",             akActor.GetDisplayName() + " serves the Imperial Treasury alone - the Final Audit follows no one. Whatever business " + Game.GetPlayer().GetDisplayName() + " has with them can be conducted right where they stand.",             akActor, None)
         Return
     EndIf
@@ -3627,6 +3703,7 @@ Function RegisterFollower(Actor akActor)
         Return
     EndIf
 
+    SeverActionsNativeExt2.Kernel_TimeMark("recruit", akActor, "guards")
     ; Answers an open request to join (RequestCompanion), and forgets their refusals.
     SeverActionsNativeExt2.RecruitRequest_Close(akActor, False)
 
@@ -3649,6 +3726,7 @@ Function RegisterFollower(Actor akActor)
     If SeverActionsNativeExt2.Travel_ReleaseStaleAliasFor(akActor)
         Debug.Trace("[SeverActions] RegisterFollower: released stale travel alias for " + akActor.GetDisplayName())
     EndIf
+    SeverActionsNativeExt2.Kernel_TimeMark("recruit", akActor, "journey")
 
     ; With NFF installed, NFF recruits them into a seat of its own. Must stay
     ; AFTER every guard that can abort this recruit, or NFF seats an NPC that SA
@@ -3669,18 +3747,13 @@ Function RegisterFollower(Actor akActor)
         EndIf
         Debug.Trace("[SeverActions_FollowerManager] RegisterFollower: NFF owns " + akActor.GetDisplayName() + " - evicted SA follow machinery (alias/legacy/overflow)")
     EndIf
+    SeverActionsNativeExt2.Kernel_TimeMark("recruit", akActor, "nff")
 
-    Bool isFirstRecruit = !SeverActionsNativeExt2.Native_WasEverFollower(akActor)
-
-    ; SA's own tracking, whatever the framework.
+    ; SA's own tracking, whatever the framework: the roster row, the interaction time, SA's
+    ; follower faction and the bard-audience exclusion, in one native call.
+    Float nowSec = GetGameTimeInSeconds()
+    Bool isFirstRecruit = SeverActionsNativeExt2.Follower_RecruitTrack(akActor, SeverActions_FollowerFaction, nowSec) == 1
     StorageUtil.UnsetIntValue(akActor, KEY_DISMISSED)
-    SeverActionsNative.Native_SetIsFollower(akActor, true)
-    SeverActionsNativeExt.Native_SetInteractionTime(akActor, GetGameTimeInSeconds())
-
-    If SeverActions_FollowerFaction
-        akActor.AddToFaction(SeverActions_FollowerFaction)
-    EndIf
-    AddBardAudienceExclusion(akActor)
 
     ; Together with SeverActions_FollowerFaction's Ally reactions (ESP: to itself,
     ; CurrentFollowerFaction and the player), stray AoE and arrow hits no longer turn
@@ -3691,7 +3764,7 @@ Function RegisterFollower(Actor akActor)
     ApplyTrapImmunity(akActor)
 
     If isFirstRecruit
-        StorageUtil.SetFloatValue(akActor, KEY_RECRUIT_TIME, GetGameTimeInSeconds())
+        StorageUtil.SetFloatValue(akActor, KEY_RECRUIT_TIME, nowSec)
         SeverActionsNative.Native_SetRelationship(akActor, DEFAULT_RAPPORT, DEFAULT_TRUST, DEFAULT_LOYALTY, DEFAULT_MOOD)
         SeverActionsNative.Native_SetCombatStyle(akActor, "no combat style")
     EndIf
@@ -3704,6 +3777,7 @@ Function RegisterFollower(Actor akActor)
         ModifyRapport(akActor, 5.0)
         ModifyTrust(akActor, 5.0)
     EndIf
+    SeverActionsNativeExt2.Kernel_TimeMark("recruit", akActor, "tracking")
 
     ; Serana: always through her DLC quest.
     If SeverActions_FollowerFrameworkLib.IsSerana(akActor) && !akActor.IsPlayerTeammate()
@@ -3739,49 +3813,36 @@ Function RegisterFollower(Actor akActor)
             _SetRecruitUndo(akActor, UNDO_ORIG_RELRANK, akActor.GetRelationshipRank(Game.GetPlayer()))
         EndIf
 
-        ; Raise the AVs so passive NPCs fight (actor values only, not the
-        ; combat style form). Skipped for the "coward" style: the player chose a
-        ; pacifist, and the style survives dismiss, so a re-recruit must not
-        ; re-arm them.
-        If GetCombatStyle(akActor) != "coward"
-            If akActor.GetAV("Confidence") < 3
-                akActor.SetAV("Confidence", 3)  ; Brave
-            EndIf
-            If akActor.GetAV("Aggression") < 1
-                akActor.SetAV("Aggression", 1)  ; Aggressive
-            EndIf
-            If akActor.GetAV("Assistance") < 2
-                akActor.SetAV("Assistance", 2)  ; Helps Allies
-            EndIf
-        Else
+        ; One native call: raise the AVs so passive NPCs fight (actor values only, not the combat
+        ; style form; never for the "coward" style: the player chose a pacifist, and the style
+        ; survives dismiss, so a re-recruit must not re-arm them), CurrentFollowerFaction rank 0,
+        ; and DismissedFollowerFaction off as vanilla SetFollower does (with NFF or SFF installed
+        ; that call is skipped below, and a dismissal NFF or the vanilla dialogue made would leave
+        ; the mark on a returning follower). IgnoreFriendlyHits is already on from above.
+        If SeverActionsNativeExt2.Follower_RecruitAI(akActor)
             DebugMsg("RegisterFollower: " + akActor.GetDisplayName() + " is set to the coward style, leaving Confidence/Aggression/Assistance alone")
         EndIf
-
         akActor.SetPlayerTeammate(true)
-        akActor.IgnoreFriendlyHits(true)
-        Faction cff = Game.GetFormFromFile(0x0005C84E, "Skyrim.esm") as Faction
-        If cff
-            akActor.AddToFaction(cff)
-            akActor.SetFactionRank(cff, 0)
-        EndIf
-        ; Clear DismissedFollowerFaction as vanilla SetFollower does: with NFF or SFF installed that call is skipped
-        ; below, and a dismissal NFF or the vanilla dialogue made would leave the mark on a returning follower.
-        Faction dismissedFaction = Game.GetFormFromFile(0x0005C84C, "Skyrim.esm") as Faction
-        If dismissedFaction
-            akActor.RemoveFromFaction(dismissedFaction)
-        EndIf
-        If akActor.GetRelationshipRank(Game.GetPlayer()) < 3
-            akActor.SetRelationshipRank(Game.GetPlayer(), 3)
+        Actor player = Game.GetPlayer()
+        If akActor.GetRelationshipRank(player) < 3
+            akActor.SetRelationshipRank(player, 3)
         EndIf
 
+        SeverActionsNativeExt2.Kernel_TimeMark("recruit", akActor, "ai")
         ; Start the follow before the bookkeeping below, which can take seconds
-        ; on a large roster.
-        StripSandboxesForFollow(akActor)
-        ClearWorkSandboxForFollow(akActor)
+        ; on a large roster. What SA holds on them, read once: each step runs only
+        ; for state present (-1, unknown: every step, with its own evaluates).
         SeverActions_Follow followSysEarly = GetFollowScript()
+        Int held = -1
         If followSysEarly
-            followSysEarly.CompanionStartFollowing(akActor)
+            held = followSysEarly.HeldState(akActor)
         EndIf
+        _StripSandboxesForFollowHeld(akActor, held)
+        _ClearWorkSandboxForFollowHeld(akActor, held)
+        If followSysEarly
+            followSysEarly.CompanionStartFollowingHeld(akActor, held)
+        EndIf
+        SeverActionsNativeExt2.Kernel_TimeMark("recruit", akActor, "follow")
 
         ; Vanilla DialogueFollower routing for idle lines. Skipped with NFF (it
         ; hooks those aliases itself) or SFF (it overrides the quest into extra
@@ -3800,29 +3861,16 @@ Function RegisterFollower(Actor akActor)
             ; Vanilla SetFollower's alias fill evicts the previous occupant from
             ; CurrentFollowerFaction, and mods such as Convenient Horses treat a
             ; missing CFF as a dismiss (clearing the teammate flag, which then
-            ; unregisters them here). Re-add every prior SA follower to CFF.
-            Faction cffRepair = Game.GetFormFromFile(0x0005C84E, "Skyrim.esm") as Faction
-            If cffRepair
-                ; The native tracked list, not GetAllFollowers (seconds on a
-                ; large roster).
-                Actor[] priorFollowers = SeverActionsNative.Native_GetAllTrackedFollowers()
-                Int repaired = 0
-                Int p = 0
-                While p < priorFollowers.Length
-                    Actor priorF = priorFollowers[p]
-                    If priorF && priorF != akActor && IsRegisteredFollower(priorF) && priorF.GetFactionRank(cffRepair) < 0
-                        priorF.AddToFaction(cffRepair)
-                        priorF.SetFactionRank(cffRepair, 0)
-                        repaired += 1
-                    EndIf
-                    p += 1
-                EndWhile
-                If repaired > 0
-                    DebugMsg("Repaired CurrentFollowerFaction on " + repaired + " prior follower(s) after vanilla SetFollower for " + akActor.GetDisplayName())
-                EndIf
+            ; unregisters them here). Re-add every prior SA follower to CFF, in one native
+            ; call: a faction read per follower cost a frame each.
+            Int repaired = SeverActionsNativeExt2.Follower_RepairCurrentFollowerFaction(akActor)
+            If repaired > 0
+                DebugMsg("Repaired CurrentFollowerFaction on " + repaired + " prior follower(s) after vanilla SetFollower for " + akActor.GetDisplayName())
             EndIf
         EndIf
+        SeverActionsNativeExt2.Kernel_TimeMark("recruit", akActor, "vanilla")
     EndIf
+    SeverActionsNativeExt2.Kernel_TimeMark("recruit", akActor, "mode")
 
     ; The outfit seat follows from SetIsFollower(true) via SeverActions_Outfit.
 
@@ -3839,6 +3887,7 @@ Function RegisterFollower(Actor akActor)
             DebugMsg("Reapplied combat style '" + style + "' on re-recruit for " + akActor.GetDisplayName())
         EndIf
     EndIf
+    SeverActionsNativeExt2.Kernel_TimeMark("recruit", akActor, "style")
 
     Bool isTrackOnly = IsFollowHandsOff(akActor)
     ; The verdict the onboarding ran under, for the dismiss (see WasHandsOffAtRecruit). A
@@ -3875,6 +3924,7 @@ Function RegisterFollower(Actor akActor)
 
         DebugMsg("Registered follower (RETURNING): " + akActor.GetDisplayName())
     EndIf
+    SeverActionsNativeExt2.Kernel_TimeMark("recruit", akActor, "notify")
 
     ; Essential is opt-in (EssentialOff defaults true, cosaved) and applied via
     ; an alias slot. WasEssential records whether the NPC's own record is
@@ -3888,6 +3938,7 @@ Function RegisterFollower(Actor akActor)
         MakeActorEssential(akActor)
         DebugMsg("Set essential (alias) for " + akActor.GetDisplayName())
     EndIf
+    SeverActionsNativeExt2.Kernel_TimeMark("recruit", akActor, "essential")
 
     SeverActionsNative.Native_OnFollowerRecruited(akActor)
 
@@ -3895,6 +3946,7 @@ Function RegisterFollower(Actor akActor)
     ; The opinions pass only: a full hydrate would stomp a brawl's or yield's
     ; temporary Confidence/Aggression.
     SeverActionsNativeExt2.Native_HydrateFollowerSystem_RebuildOpinions()
+    SeverActionsNativeExt2.Kernel_TimeEnd("recruit", akActor)
 EndFunction
 
 Function UnregisterFollower(Actor akActor, Bool sendHome = true, Bool abDeliberateExit = false)
@@ -3903,6 +3955,7 @@ Function UnregisterFollower(Actor akActor, Bool sendHome = true, Bool abDelibera
     If !akActor
         Return
     EndIf
+    SeverActionsNativeExt2.Kernel_TimeBegin("dismiss", akActor)
 
     ; Only NFF can empty its own alias seat, so a deliberate exit (the player's
     ; DismissCompanion, or FollowerLeaves) goes through NFFDismiss. Never for the
@@ -3914,6 +3967,7 @@ Function UnregisterFollower(Actor akActor, Bool sendHome = true, Bool abDelibera
     If abDeliberateExit
         nffOwnsDismissal = SeverActionsNativeExt2.Native_IsNFFInstalled() && SeverActions_NFFLib.NFFDismiss(akActor)
     EndIf
+    SeverActionsNativeExt2.Kernel_TimeMark("dismiss", akActor, "nff")
 
     ; Before the mode branches, so both modes undo the LightFoot perk.
     RemoveTrapImmunity(akActor)
@@ -3939,6 +3993,7 @@ Function UnregisterFollower(Actor akActor, Bool sendHome = true, Bool abDelibera
 
     ; Idempotent; stops HealerCast events for a dismissed healer.
     RemoveHealerRole(akActor)
+    SeverActionsNativeExt2.Kernel_TimeMark("dismiss", akActor, "journey")
 
     ; SA's own tracking, whatever the framework.
     SeverActionsNative.Native_SetIsFollower(akActor, false)
@@ -3948,7 +4003,13 @@ Function UnregisterFollower(Actor akActor, Bool sendHome = true, Bool abDelibera
     ; Read what the branches below restore BEFORE Native_ClearFollowerData, which
     ; resets wasEssential, the Serana route and SA's wait flag (a later read sees
     ; defaults). The combat style is read here too, so its restore does not depend
-    ; on what ClearData keeps.
+    ; on what ClearData keeps. So is what SA holds on them: the follow teardown
+    ; below runs each step only for state present (-1, unknown: every step).
+    SeverActions_Follow followHeld = GetFollowScript()
+    Int held = -1
+    If followHeld
+        held = followHeld.HeldState(akActor)
+    EndIf
     Bool wasEssentialAtRecruit = SeverActionsNativeExt.Native_GetWasEssential(akActor)
     Bool saWaitAtDismiss = SeverActionsNativeExt.Native_GetSandboxing(akActor)
     Bool viaSeranaAtRecruit = SeverActionsNativeExt.Native_GetRecruitedViaSerana(akActor)
@@ -3957,6 +4018,7 @@ Function UnregisterFollower(Actor akActor, Bool sendHome = true, Bool abDelibera
     SeverActionsNative.Native_ClearFollowerData(akActor)
     ; Every other follower's companion opinions still name them until rebuilt.
     SeverActionsNativeExt2.Native_HydrateFollowerSystem_RebuildOpinions()
+    SeverActionsNativeExt2.Kernel_TimeMark("dismiss", akActor, "data")
 
     If SeverActions_FollowerFaction
         akActor.RemoveFromFaction(SeverActions_FollowerFaction)
@@ -3968,31 +4030,31 @@ Function UnregisterFollower(Actor akActor, Bool sendHome = true, Bool abDelibera
     ; vanilla follow package. Never for an NFF actor (routed or not): NFF empties
     ; its own seat during an async teardown, and clearing it mid-flight desyncs
     ; NFF so the NPC keeps following.
+    ; Only the aliases they fill, named natively (why: Follower_DialogueFollowerAliasIds).
     If !nffOwnsDismissal && !SeverActionsNativeExt2.Native_IsNFFManaged(akActor)
-        Quest dialogueFollowerQuest = Game.GetFormFromFile(0x000750BA, "Skyrim.esm") as Quest
-        If dialogueFollowerQuest
-            Int aliasCount = dialogueFollowerQuest.GetNumAliases()
+        Int[] heldIds = SeverActionsNativeExt2.Follower_DialogueFollowerAliasIds(akActor)
+        If heldIds.Length > 0
+            Quest dialogueFollowerQuest = Game.GetFormFromFile(0x000750BA, "Skyrim.esm") as Quest
             Int ai = 0
-            While ai < aliasCount
-                ReferenceAlias dfa = dialogueFollowerQuest.GetNthAlias(ai) as ReferenceAlias
+            While dialogueFollowerQuest && ai < heldIds.Length
+                ReferenceAlias dfa = dialogueFollowerQuest.GetAlias(heldIds[ai]) as ReferenceAlias
                 If dfa && dfa.GetReference() == akActor as ObjectReference
                     dfa.Clear()
-                    DebugMsg("Cleared DialogueFollower alias #" + ai + " for " + akActor.GetDisplayName())
+                    DebugMsg("Cleared DialogueFollower alias id " + heldIds[ai] + " for " + akActor.GetDisplayName())
                 EndIf
                 ai += 1
             EndWhile
         EndIf
     EndIf
+    SeverActionsNativeExt2.Kernel_TimeMark("dismiss", akActor, "factions")
 
     ; Strip the safe-interior leisure sandbox (priority 100, re-asserted) before
     ; any branch applies home, or the home sandbox (also 100) cannot win.
     ; No teleport; a no-op when not relaxing. Only when sending home.
-    If sendHome
-        SeverActions_Follow followSafeStrip = GetFollowScript()
-        If followSafeStrip
-            followSafeStrip.StripSafeInteriorForFollow(akActor)
-        EndIf
+    If sendHome && followHeld
+        followHeld.StripSafeInteriorHeld(akActor, held, true)
     EndIf
+    SeverActionsNativeExt2.Kernel_TimeMark("dismiss", akActor, "relax")
 
     ; Serana: dismiss through her DLC quest.
     If viaSeranaAtRecruit
@@ -4051,6 +4113,7 @@ Function UnregisterFollower(Actor akActor, Bool sendHome = true, Bool abDelibera
         ClearActorEssential(akActor)
 
         DebugMsg("Unregistered hands-off follower (owned elsewhere, or Tracking mode): " + akActor.GetDisplayName())
+        SeverActionsNativeExt2.Kernel_TimeEnd("dismiss", akActor)
         Return
 
     ; SA's own recruit, in any mode: full cleanup.
@@ -4068,6 +4131,7 @@ Function UnregisterFollower(Actor akActor, Bool sendHome = true, Bool abDelibera
             SeverActions_FollowerFrameworkLib.DismissViaVanillaDialogue(akActor)
         EndIf
 
+        SeverActionsNativeExt2.Kernel_TimeMark("dismiss", akActor, "vanilla")
         ; Manual cleanup always; the vanilla dismiss may not have run.
         akActor.SetPlayerTeammate(false)
         akActor.IgnoreFriendlyHits(false)
@@ -4102,6 +4166,9 @@ Function UnregisterFollower(Actor akActor, Bool sendHome = true, Bool abDelibera
         If origConfidence >= 0.0
             akActor.SetAV("Confidence", origConfidence)
         EndIf
+        ; An outlaw's own aggression attacks neutrals on sight, the player included once the
+        ; teammate flag is off: such a companion leaves capped and out of their old faction.
+        SeverActionsNativeExt2.KeptPeace_Keep(akActor)
 
         ; Restore the original combat style form if we overrode it.
         Form origCSForm = origCSFormAtRecruit
@@ -4114,14 +4181,16 @@ Function UnregisterFollower(Actor akActor, Bool sendHome = true, Bool abDelibera
             SeverActionsNativeExt.Native_SetOrigCombatStyleForm(akActor, None)
         EndIf
 
-        ; evaluateAfter=false avoids a no-package gap; SendHome evaluates.
-        SeverActions_Follow followSys = GetFollowScript()
-        If followSys
-            followSys.CompanionStopFollowing(akActor, false)
+        SeverActionsNativeExt2.Kernel_TimeMark("dismiss", akActor, "ai")
+        ; CompanionStopFollowing without the evaluate (a no-package gap; SendHome evaluates).
+        If followHeld
+            followHeld.ReleaseFollowHold(akActor, held, true)
         EndIf
+        SeverActionsNativeExt2.Kernel_TimeMark("dismiss", akActor, "stopFollow")
         If sendHome
             SendHome(akActor)
         EndIf
+        SeverActionsNativeExt2.Kernel_TimeMark("dismiss", akActor, "home")
     EndIf
 
     ; Reset WaitingForPlayer unless a home hold (legacy slot, Route B marker or
@@ -4158,6 +4227,7 @@ Function UnregisterFollower(Actor akActor, Bool sendHome = true, Bool abDelibera
     DebugMsg("Unregistered follower: " + akActor.GetDisplayName())
 
     _ClearRecruitUndo(akActor, UNDO_HANDS_OFF)
+    SeverActionsNativeExt2.Kernel_TimeEnd("dismiss", akActor)
 EndFunction
 
 Bool Function IsRegisteredFollower(Actor akActor)
@@ -5179,16 +5249,42 @@ EndFunction
 Function _StripSandboxesForFollowHeld(Actor akActor, Int aiHeld)
     {StripSandboxesForFollow with a HeldState answer. A known one (the follow core) also skips the WaitingForPlayer 0
      and the evaluates, which the core writes and runs once at its end.}
+    _StripSandboxesCore(akActor, aiHeld, aiHeld < 0)
+EndFunction
+
+Function _StripSandboxesKeepWait(Actor akActor)
+    {StripSandboxesForFollow for a follower waiting under their own framework (_FrameworkWaits): every SA sandbox
+     comes off and their WaitingForPlayer 1 stays.}
+    _StripSandboxesCore(akActor, -1, false)
+    If akActor
+        akActor.EvaluatePackage()
+    EndIf
+EndFunction
+
+Bool Function _FrameworkWaits(Actor akActor)
+    {True when akActor's WaitingForPlayer 1 is their framework's wait (NFF's, vanilla's), not SA's wait or
+     safe-interior relax.}
+    If !akActor || akActor.GetAV("WaitingForPlayer") != 1.0
+        Return false
+    EndIf
+    SeverActions_Follow followSys = GetFollowScript()
+    If followSys && followSys.IsSandboxing(akActor)
+        Return false
+    EndIf
+    Return StorageUtil.GetIntValue(akActor, "SeverActions_InSafeInteriorSandbox", 0) != 1
+EndFunction
+
+Function _StripSandboxesCore(Actor akActor, Int aiHeld, Bool abFinish)
+    {The strip itself; abFinish false skips the WaitingForPlayer 0 and the evaluates.}
     If !akActor
         Return
     EndIf
-    Bool finish = aiHeld < 0
-    _RemoveHomeSandboxHeld(akActor, finish)
-    _RemovePlaySandboxHeld(akActor, finish)
+    _RemoveHomeSandboxHeld(akActor, abFinish)
+    _RemovePlaySandboxHeld(akActor, abFinish)
     ; The light strip: no teleport or follow re-registration (the caller starts follow).
     SeverActions_Follow followSys = GetFollowScript()
     If followSys
-        followSys.StripSafeInteriorHeld(akActor, aiHeld, finish)
+        followSys.StripSafeInteriorHeld(akActor, aiHeld, abFinish)
     EndIf
     ; Only when using furniture (seated or on the way), or every follow start fires a
     ; spurious furniture_stopped.
@@ -5801,6 +5897,28 @@ ObjectReference Function GetHomeMarkerB(Actor akActor)
     Return StorageUtil.GetFormValue(akActor, KEY_HOMEB_MARKER) as ObjectReference
 EndFunction
 
+ObjectReference Function _SoundHomeMarker(Actor akActor)
+    {GetHomeMarkerB for a caller that moves, deletes or places the marker. A saved marker that is deleted, or whose
+     FormID now names another object, is replaced by the tracked row's marker or forgotten; a missing one is taken from
+     the tracked row. On an older DLL both natives are unbound and this is GetHomeMarkerB.}
+    ObjectReference saved = GetHomeMarkerB(akActor)
+    If saved && !SeverActionsNativeExt2.Sched_HomeMarkerLost(akActor, saved)
+        Return saved
+    EndIf
+    ObjectReference rowMarker = SeverActionsNativeExt2.Sched_GetHomeAnchor(akActor)
+    Bool hasRowMarker = false
+    If rowMarker
+        hasRowMarker = true
+        StorageUtil.SetFormValue(akActor, KEY_HOMEB_MARKER, rowMarker)
+    ElseIf saved
+        StorageUtil.UnsetFormValue(akActor, KEY_HOMEB_MARKER)
+    EndIf
+    If saved
+        Debug.Trace("[SeverActions_FollowerManager] The saved home marker of " + akActor.GetDisplayName() + " is gone (tracked marker found: " + hasRowMarker + ")")
+    EndIf
+    Return rowMarker
+EndFunction
+
 Function ApplyPlaySandboxB(Actor akActor)
     {Play-hours override: PlaySandboxB (r=1500) at the PlayAnchorKW-linked marker,
      priority 105 (above home 100, below work 110). Re-links the marker each time,
@@ -6301,6 +6419,12 @@ Bool Function _HeldByAnotherMod(Actor akActor)
     Return SeverActionsNativeExt2.Sched_HoldYield(akActor) == 9
 EndFunction
 
+Bool Function _OnErrand(Actor akActor)
+    {An IntelEngine task drives akActor (IntelErrand.h): the missing teammate flag is no dismissal.}
+    SeverActions_Follow followSys = GetFollowScript()
+    Return followSys && SeverActions_Follow.HeldSure(followSys.HeldState(akActor), HELD_ERRAND)
+EndFunction
+
 Int Function _NoteForYield(Int aiYield)
     {The SCHED_HOLD_* code a Sched_HoldYield answer above 0 is noted as (HomeHoldCore::NoteForYield). Never 0, so an
      unknown yield still releases.}
@@ -6383,16 +6507,28 @@ String Function _SchedHoldText(Int aiWhy)
 EndFunction
 
 Int Function _EnsureSchedAnchor(Actor akActor, Int aiType)
-    {Re-links the anchor aiType's package needs when akActor has none (a load dropped it, or an older build set it
-     non-permanent). Never over a live link: a steward visit points WorkAnchorKW at the retainer it visits, and
-     FollowTargetKW is also an arrest escort's. 0 linked already (or no keyword on this ESP), 1 re-linked, -1 missing
-     (no marker, or the engine refused the link). A link dropped later is PackageManager's to heal.}
+    {Re-links the anchor aiType's package needs. Work and relax only when akActor has none: a steward visit points
+     WorkAnchorKW at the retainer it visits, and FollowTargetKW is also an arrest escort's. Home is the DLL's check
+     (Sched_EnsureHomeAnchor), which replaces a link to anything but her own marker. 0 linked already (or no keyword on
+     this ESP), 1 re-linked, -1 missing (no marker, or the engine refused). A later drop is PackageManager's to heal.}
+    ; No GetLinkedRef in this function: a link whose target was freed crashes the game when the VM is handed it, so
+    ; the DLL answers by address.
+    If aiType == SCHEDULE_HOME
+        Int homeState = SeverActionsNativeExt2.Sched_EnsureHomeAnchor(akActor, GetHomeMarkerB(akActor))
+        If homeState == 1
+            DebugMsg("SchedAlias: re-linked " + akActor.GetDisplayName() + "'s " + GetSchedTypeName(aiType) + " anchor")
+        ElseIf homeState == 2 || homeState == -2
+            _SoundHomeMarker(akActor)   ; the saved marker is lost: re-point the key at the tracked one, or forget it
+            If homeState == 2
+                Return 0
+            EndIf
+            Return -1
+        EndIf
+        Return homeState
+    EndIf
     ObjectReference marker = None
     Keyword kw = None
-    If aiType == SCHEDULE_HOME
-        marker = GetHomeMarkerB(akActor)
-        kw = GetHomeBAnchorKeyword()
-    ElseIf aiType == SCHEDULE_WORK
+    If aiType == SCHEDULE_WORK
         marker = SeverActionsNative.Native_GetWorkLoc(akActor)
         If marker as Actor
             kw = GetGuardAnchorKeyword()   ; guard mode: the protectee link the guard package follows
@@ -6403,7 +6539,8 @@ Int Function _EnsureSchedAnchor(Actor akActor, Int aiType)
         marker = SeverActionsNative.Native_GetPlayLoc(akActor)
         kw = GetPlayBAnchorKeyword()
     EndIf
-    If !kw || akActor.GetLinkedRef(kw)
+    ; LinkedRef_Probe: 1 = no link, 2 = linked to marker, 0 = linked elsewhere (also an older DLL's answer).
+    If !kw || SeverActionsNativeExt2.LinkedRef_Probe(akActor, marker, kw) != 1
         Return 0
     EndIf
     If !marker
@@ -6411,7 +6548,7 @@ Int Function _EnsureSchedAnchor(Actor akActor, Int aiType)
     EndIf
     SeverActionsNativeExt.LinkedRef_SetPermanent(akActor, marker, kw)
     ; The engine can refuse the link; without it the package resolves to her editor location.
-    If akActor.GetLinkedRef(kw) != marker
+    If SeverActionsNativeExt2.LinkedRef_Probe(akActor, marker, kw) != 2
         Debug.Trace("[SeverActions_FollowerManager] SchedAlias: the " + GetSchedTypeName(aiType) + " anchor of " + akActor.GetDisplayName() + " did not take (3D loaded: " + akActor.Is3DLoaded() + ")")
         Return -1
     EndIf
@@ -7761,7 +7898,7 @@ Function AssignHome(Actor akActor, String locationName)
     ; (or the pre-migration Route B override) sandboxes around it; room rotation
     ; may move it within the home.
     Actor PlayerRef = Game.GetPlayer()
-    ObjectReference homeMarker = GetHomeMarkerB(akActor)
+    ObjectReference homeMarker = _SoundHomeMarker(akActor)
     If homeMarker
         homeMarker.MoveTo(PlayerRef)
     Else
@@ -7902,7 +8039,7 @@ Function SendHome(Actor akActor)
     ; Post-migration the home alias is the enforcement. Spawn the marker if
     ; missing (the migration skips actively-following NPCs), then fill it.
     If SchedSystemActive()
-        If !GetHomeMarkerB(akActor)
+        If !_SoundHomeMarker(akActor)
             ObjectReference destRefA = SeverActionsNative.ResolveDestination(akActor, homeLoc)
             If destRefA
                 ObjectReference insideRefA = SeverActionsNative.FindInteriorMarkerForDoor(destRefA)
@@ -7950,7 +8087,7 @@ Function SendHome(Actor akActor)
     ; Route B (or a home name with no marker yet): spawn the marker at the
     ; resolved home, following an exterior door inside so the NPC lives in the
     ; building, not on the doorstep.
-    If !GetHomeMarkerB(akActor)
+    If !_SoundHomeMarker(akActor)
         ObjectReference destRef = SeverActionsNative.ResolveDestination(akActor, homeLoc)
         If destRef
             ObjectReference insideRef = SeverActionsNative.FindInteriorMarkerForDoor(destRef)
@@ -8476,12 +8613,12 @@ Function ClearHome(Actor akActor)
         DebugMsg("Home marker slot " + slot + " released for " + akActor.GetDisplayName())
     EndIf
 
-    ; Route B: unlink + delete the per-NPC home marker.
+    ; Route B: unlink + delete the per-NPC home marker (read before the clear drops the tracked row).
+    ObjectReference homeMarkerB = _SoundHomeMarker(akActor)
     Keyword homeKwClr = GetHomeBAnchorKeyword()
     If homeKwClr
         SeverActionsNative.LinkedRef_Clear(akActor, homeKwClr)
     EndIf
-    ObjectReference homeMarkerB = GetHomeMarkerB(akActor)
     If homeMarkerB
         homeMarkerB.Disable()
         homeMarkerB.Delete()
@@ -9422,6 +9559,7 @@ Bool Function _CompanionWaitCore(Actor akActor, Bool abQuiet)
     If !akActor || _RefuseInCustody(akActor, abQuiet)
         Return False
     EndIf
+    SeverActionsNativeExt2.Kernel_TimeBegin("wait", akActor)
 
     ; What SA holds on them, read once: each step below runs only for state present (-1, unknown: every step).
     SeverActions_Follow followSys = GetFollowScript()
@@ -9429,6 +9567,7 @@ Bool Function _CompanionWaitCore(Actor akActor, Bool abQuiet)
     If followSys
         held = followSys.HeldState(akActor)
     EndIf
+    SeverActionsNativeExt2.Kernel_TimeMark("wait", akActor, "held")
 
     ; A live journey would countermand this wait on arrival: cancel it first
     ; (afArg 0.0 = do not restore follow).
@@ -9454,6 +9593,7 @@ Bool Function _CompanionWaitCore(Actor akActor, Bool abQuiet)
             Debug.Notification(SeverActionsNativeExt2.Native_L10nFmt("followermanager.isWaitingHereFor", ("" + akActor.GetDisplayName())))
         EndIf
         RegisterFollowStateEvent(akActor, "companion_waiting",             akActor.GetDisplayName() + " is waiting for " + Game.GetPlayer().GetDisplayName() + " at the current location.")
+        SeverActionsNativeExt2.Kernel_TimeEnd("wait", akActor)
         Return True
     EndIf
 
@@ -9467,6 +9607,7 @@ Bool Function _CompanionWaitCore(Actor akActor, Bool abQuiet)
         ModEvent.PushForm(waitEvt, akActor)
         ModEvent.Send(waitEvt)
     EndIf
+    SeverActionsNativeExt2.Kernel_TimeMark("wait", akActor, "journey")
 
     ; The verdicts from the same read, unless a journey was cancelled above (its teardown can change the teammate
     ; flag _UnledInTracking reads).
@@ -9526,6 +9667,7 @@ Bool Function _CompanionWaitCore(Actor akActor, Bool abQuiet)
         akActor.SetAV("WaitingForPlayer", 1)
         akActor.EvaluatePackage()
     EndIf
+    SeverActionsNativeExt2.Kernel_TimeMark("wait", akActor, "park")
 
     If SeverActionsNativeExt2.Settings_GetBool("showNotifications") && !abQuiet
         Debug.Notification(SeverActionsNativeExt2.Native_L10nFmt("followermanager.isWaitingHereFor", ("" + akActor.GetDisplayName())))
@@ -9533,6 +9675,7 @@ Bool Function _CompanionWaitCore(Actor akActor, Bool abQuiet)
 
     RegisterFollowStateEvent(akActor, "companion_waiting", \
         akActor.GetDisplayName() + " is waiting for " + Game.GetPlayer().GetDisplayName() + " at the current location.")
+    SeverActionsNativeExt2.Kernel_TimeEnd("wait", akActor)
     Return True
 EndFunction
 
@@ -9595,12 +9738,14 @@ Int Function _CompanionFollowCore(Actor akActor, Bool abQuiet)
     If !akActor || _RefuseInCustody(akActor, abQuiet)
         Return 0
     EndIf
+    SeverActionsNativeExt2.Kernel_TimeBegin("follow", akActor)
     ; What SA holds on them, read once: each step below runs only for state present (-1, unknown: every step).
     SeverActions_Follow followSys = GetFollowScript()
     Int held = -1
     If followSys
         held = followSys.HeldState(akActor)
     EndIf
+    SeverActionsNativeExt2.Kernel_TimeMark("follow", akActor, "held")
     Bool stopsWaitingOnly = false
     If held >= 0
         stopsWaitingOnly = SeverActions_Follow.HeldSure(held, HELD_UNLED_TRACKING)
@@ -9612,6 +9757,7 @@ Int Function _CompanionFollowCore(Actor akActor, Bool abQuiet)
     ; assignments are kept for after dismissal.
     _ClearWorkSandboxForFollowHeld(akActor, held)
     _StripSandboxesForFollowHeld(akActor, held)
+    SeverActionsNativeExt2.Kernel_TimeMark("follow", akActor, "strip")
 
     ; Break out of camp / wait / travel holds before resuming:
     ;  - cancelJourney tears down any journey or wait (the arrival sandbox, the
@@ -9627,6 +9773,10 @@ Int Function _CompanionFollowCore(Actor akActor, Bool abQuiet)
     If SeverActions_Follow.Held(held, HELD_TRAVEL_SEAT) && SeverActionsNativeExt2.Travel_ReleaseStaleAliasFor(akActor)
         Debug.Trace("[SeverActions] CompanionFollow: released stale travel alias for " + akActor.GetDisplayName())
     EndIf
+    ; Called back from an IntelEngine task: SA's upkeep is theirs again (IntelErrand.h; the owner is its kOwner).
+    If SeverActions_Follow.Held(held, HELD_ERRAND)
+        akActor.SendModEvent("SeverActions_ReleaseActor", "intelengine errand")
+    EndIf
     Int followEvt = ModEvent.Create("SeverActions_FollowerCalledByPlayer")
     If followEvt
         ModEvent.PushString(followEvt, "SeverActions_FollowerCalledByPlayer")
@@ -9635,6 +9785,7 @@ Int Function _CompanionFollowCore(Actor akActor, Bool abQuiet)
         ModEvent.PushForm(followEvt, akActor)
         ModEvent.Send(followEvt)
     EndIf
+    SeverActionsNativeExt2.Kernel_TimeMark("follow", akActor, "journey")
 
     ; A casual follower no framework leads (SA holds their follow, a wait included) resumes as in SeverActions mode.
     Bool unledCasual = stopsWaitingOnly && followSys && SeverActionsNative.Native_GetHasFollowPkg(akActor)
@@ -9700,6 +9851,7 @@ Int Function _CompanionFollowCore(Actor akActor, Bool abQuiet)
         akActor.SetAV("WaitingForPlayer", 0)
         akActor.EvaluatePackage()
     EndIf
+    SeverActionsNativeExt2.Kernel_TimeMark("follow", akActor, "resume")
 
     If SeverActionsNativeExt2.Settings_GetBool("showNotifications") && !abQuiet
         If stopsWaitingOnly
@@ -9712,10 +9864,12 @@ Int Function _CompanionFollowCore(Actor akActor, Bool abQuiet)
     If stopsWaitingOnly
         RegisterFollowStateEvent(akActor, "companion_stopped_waiting", \
             akActor.GetDisplayName() + " stopped waiting for " + Game.GetPlayer().GetDisplayName() + ".")
+        SeverActionsNativeExt2.Kernel_TimeEnd("follow", akActor)
         Return 2
     EndIf
     RegisterFollowStateEvent(akActor, "companion_resumed_following", \
         akActor.GetDisplayName() + " stopped waiting and is following " + Game.GetPlayer().GetDisplayName() + " again.")
+    SeverActionsNativeExt2.Kernel_TimeEnd("follow", akActor)
     Return 1
 EndFunction
 
@@ -9756,6 +9910,8 @@ Bool Function LeaveToAttack(Actor akActor, Actor akTarget)
         akActor.GetDisplayName() + " turned on " + akTarget.GetDisplayName() + " and left " + player.GetDisplayName() + "'s service.", \
         akActor, akTarget)
     UnregisterFollower(akActor, false, true)
+    ; They are turning on the player's side: the dismissal above keeps no peace for them.
+    SeverActionsNativeExt2.KeptPeace_End(akActor)
     If akTarget == player
         SeverActionsNativeExt2.Bond_NoteTurn(akActor, akTarget)
     EndIf
@@ -9813,6 +9969,7 @@ Bool Function CustodyHold(Actor akActor)
             followSys.StopSandbox(akActor)
         EndIf
         akActor.SetPlayerTeammate(false)
+        akActor.SendModEvent("SeverActions_FollowerParked", "custody", 1.0)
     EndIf
     DebugMsg("Custody hold: " + akActor.GetDisplayName())
     Return True
@@ -9832,9 +9989,37 @@ Bool Function CustodyRelease(Actor akActor)
         akActor.SetAV("WaitingForPlayer", 0)
         akActor.SetPlayerTeammate(true)
         akActor.EvaluatePackage()
+        akActor.SendModEvent("SeverActions_FollowerParked", "custody", 0.0)
     EndIf
     DebugMsg("Custody release: " + akActor.GetDisplayName())
     Return True
+EndFunction
+
+Bool Function TripHold(Actor akActor)
+    {A journey takes a follower NFF has seated (this module's "tripHold" service, for TravelCore): NFF parks them
+     through its controller, since NFF warps a follower it believes is following back to the player. True only
+     when this call parked them: False for anyone NFF does not seat, and for one already in NFF's wait, which is
+     not the trip's to end.}
+    If !akActor || akActor.IsDead()
+        Return False
+    EndIf
+    If SeverActionsNativeExt2.Native_IsNFFInstalled() && SeverActionsNativeExt2.Native_IsNFFManaged(akActor) && (akActor.GetAV("WaitingForPlayer") as Int) != 1
+        Return SeverActions_NFFLib.NFFWait(akActor)
+    EndIf
+    Return False
+EndFunction
+
+Bool Function TripRelease(Actor akActor)
+    {The trip that parked a follower under NFF (TripHold) gives them back at its end, whichever end (this
+     module's "tripRelease" service): NFF's own resume. False when NFF no longer seats them, and nothing is
+     changed then.}
+    If !akActor || akActor.IsDead()
+        Return False
+    EndIf
+    If SeverActionsNativeExt2.Native_IsNFFInstalled() && SeverActionsNativeExt2.Native_IsNFFManaged(akActor)
+        Return SeverActions_NFFLib.NFFResume(akActor)
+    EndIf
+    Return False
 EndFunction
 
 Bool Function _KeepAfterFriendlyFire(Actor akActor)

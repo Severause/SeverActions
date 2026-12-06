@@ -85,7 +85,9 @@ Recommended for most users.</description>
 • Change Travel Speed (during a trip)
 • Cancel Travel (call off a trip just decided)
 
-Allows NPCs to travel to cities, inns, and other locations.</description>
+Allows NPCs to travel to cities, inns, and other locations.
+
+Using IntelEngine? It has travel actions of its own, and each mod can only cancel or speed up its own trips. Leave this unticked (a trip to a Sever's Hearth camp then cannot be called off or hurried in conversation). Disabling IntelEngine's Travel category in SkyrimNet instead also turns off its fetching, escorting and guiding.</description>
                             <conditionFlags>
                                 <flag name="sa_leg_travel">On</flag>
                             </conditionFlags>
@@ -520,6 +522,22 @@ Requires: Daegon Kaekiri by Kukielle (Nexus 112097). Install AFTER it (higher MO
                             </typeDescriptor>
                         </plugin>
 
+                        <plugin name="Convenient Horses Patch">
+                            <description>Lets Convenient Horses give a horse to every companion SeverActions leads.
+
+Convenient Horses only gives a horse to followers it finds in the vanilla follower slot, which holds one companion, so most companions SeverActions leads never offer its "You should buy a horse." dialogue or ride with you.
+
+The patch adds a light plugin, SeverActions - Convenient Horses.esp, that puts each companion SeverActions leads in one of Convenient Horses' 15 follower slots, and takes them out while they are in custody, on a trip of their own or dismissed. It has no masters, so it does nothing without Convenient Horses. Companions in Tracking mode, or led by NFF or another follower framework, are left to that framework.
+
+Requires: Convenient Horses (Nexus 9519). Enable the plugin in your load order.</description>
+                            <conditionFlags>
+                                <flag name="sa_leg_patch_ch">On</flag>
+                            </conditionFlags>
+                            <typeDescriptor>
+                                <type name="Optional"/>
+                            </typeDescriptor>
+                        </plugin>
+
                     </plugins>
                 </group>
 
@@ -882,6 +900,14 @@ Recommended if you want camping integrated into the SeverActions experience.</de
                 </dependencies>
                 <files>
                     <folder source="Patches/Daegon Kaekiri" destination="" priority="2"/>
+                </files>
+            </pattern>
+            <pattern>
+                <dependencies operator="And">
+                    <flagDependency flag="sa_leg_patch_ch" value="On"/>
+                </dependencies>
+                <files>
+                    <folder source="Patches/Convenient Horses" destination="" priority="2"/>
                 </files>
             </pattern>
             <pattern>

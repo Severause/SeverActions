@@ -1,6 +1,6 @@
 customCategory: sa_tagalong
 name: TagAlong
-description: "Category: the speaker walks along behind the player for a while without joining as a companion, agreeing in this line to come along now (to the inn, the ruin, the next town); or stops tagging along and goes back to their own business. Only for what happens in this line; 'maybe later' is not. Joining for the long road is Companionship, and so is telling someone already tagging along to wait at this spot or follow again. Going ahead to a place to wait for the player is Journeys."
+description: "Category: the speaker walks along behind the player for a while without joining as a companion, agreeing in this line to come along now (to the inn, the ruin, the next town) or to come along again after being told to wait; or stops tagging along and goes back to their own business. Only for what happens in this line; 'maybe later' is not. Joining for the long road is Companionship, and so is telling someone already tagging along to wait at this spot. Setting off ahead to wait for the player somewhere is travel. Leading the way for the player, or going along to answer an errand they brought from someone else, is not tagging along."
 enabled: true
 
 eligibilityRules:

@@ -13,7 +13,7 @@ parameterMapping:
     description: "exact name of the one being taught, as listed in Nearby Actors; never the speaker or the player"
   - type: dynamic
     name: spellName
-    description: "the spell being taught, as listed under the speaker's known spells (e.g. 'Fireball', 'Close Wounds', 'Oakflesh')"
+    description: "the spell being taught, by its name alone as listed under the speaker's known spells, without the words in parentheses after it (e.g. 'Fireball', 'Close Wounds', 'Oakflesh')"
 enabled: true
 defaultPriority: 5
 eligibilityRules:

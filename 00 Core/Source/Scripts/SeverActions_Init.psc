@@ -9,7 +9,23 @@ Scriptname SeverActions_Init extends ReferenceAlias
 ; === Initialization ===
 
 ; K0: bumped together with the DLL's KernelSession::kAbiVersion whenever a native's signature or
-; meaning changes in a way an older pex must not run against. 53: Survival's own-pack food search asks
+; meaning changes in a way an older pex must not run against. 61: RegisterFollower sets up a recruit through Follower_RecruitTrack
+; and Follower_RecruitAI, which an older DLL does not register (unbound, a recruit gets no roster row or follower factions).
+; 60: FollowerManager times its orders with Kernel_TimeBegin,
+; Kernel_TimeMark and Kernel_TimeEnd and clears and repairs vanilla follower state through Follower_DialogueFollowerAliasIds and
+; Follower_RepairCurrentFollowerFaction, which an older DLL does not register (unbound, a dismissal leaves the vanilla
+; DialogueFollower seat filled). 59: CastSpell asks Spell_NothingForTheDead, which an older
+; DLL does not register (unbound it reads False, so a spell that can do nothing to a corpse is still cast at one).
+; 58: Loot's DropItem calls ItemList_Drop, which an older
+; DLL does not register (unbound, the speaker plays the give idle and drops nothing). 57: the courier asks Letter_DropIfMoot, which an older DLL does not
+; register (unbound, a raise letter is delivered after its ask is settled). 56: FollowerManager's dismissal calls KeptPeace_Keep,
+; and its LeaveToAttack and Combat's ForceAttack KeptPeace_End, which an older DLL does not register (unbound, a
+; dismissed outlaw companion is handed back hostile). 55: FollowerManager checks a schedule anchor through
+; Sched_EnsureHomeAnchor and LinkedRef_Probe, which an older DLL does not register (unbound they read 0, linked, so a
+; dropped home, work or relax link is never re-set from the schedule). 54: Follow's takeover of SkyrimNet's
+; FollowPlayer asks Trespass_HoldsUp, which an older DLL does not register (unbound, a SkyrimNet accompany landing on
+; an NPC Arrest holds for a trespass is taken over as a tag-along, and Arrest's load pass releases every saved hold). 53: Survival's own-pack
+; food search asks
 ; Survival_IsFoodBlacklisted, which an older DLL does not register (unbound, a follower still eats a blacklisted food
 ; from their own pack). 52: FollowerManager records who attends whom through
 ; Attend_Set and Attend_Clear, which an older DLL does not register (unbound, no attendance reaches either NPC's
@@ -48,7 +64,7 @@ Scriptname SeverActions_Init extends ReferenceAlias
 ; would strip Devious Devices). 31: Familiarity calls Familiarity_SetBlurb
 ; and Familiarity_ImportBlurb, which an older DLL does not register (unbound, every reputation impression
 ; would be dropped), and CompanionMind calls Bond_NoteSources.
-Int Property KERNEL_ABI = 53 AutoReadOnly
+Int Property KERNEL_ABI = 61 AutoReadOnly
 
 Event OnInit()
     Debug.Trace("[SeverActions] OnInit - First time initialization")

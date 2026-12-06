@@ -2,11 +2,13 @@
 {# The player's pack in an NPC speaker's full profile and the drill-down, for trades and hand-overs; each group is capped by
    its SeverActions_InvLimit_* StorageUtil key; hidden from a speaker who has not spotted the player (stealthHiddenPlayer). #}
 {% if not is_player(actorUUID) and not exists("stealthHiddenPlayer") %}
-{# Build inventory array from object, skipping nameless items and get_inventory's {"error": ...} answer #}
+{# Build inventory array from object, skipping nameless items, get_inventory's {"error": ...} answer and the
+   non-playable items the game's inventory menu never shows (a mod's tokens: sever_hidden_items, ",0x<id>," each) #}
 {% set pinventory = get_inventory(player.UUID) %}
+{% set hidden_items = sever_hidden_items(player.UUID) %}
 {% set itemList = [] %}
 {% for formID, item in pinventory %}
-{% if isObject(item) and length(item.name) > 0 %}{% set itemList = append(itemList, item) %}{% endif %}
+{% if isObject(item) and length(item.name) > 0 and not contains(hidden_items, "," + formID + ",") %}{% set itemList = append(itemList, item) %}{% endif %}
 {% endfor %}
 {% set grouped = group_by(itemList, "type") %}
 {% set lim_weapon = papyrus_util("GetIntValue", 0, "SeverActions_InvLimit_Weapons", 10) %}

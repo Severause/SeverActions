@@ -1,12 +1,14 @@
 {% if render_mode == "full" or render_mode == "thoughts" or render_mode == "transform" or render_mode == "action" or render_mode == "dialogue_target" %}
 {# An NPC SeverActions walks behind the player (StartFollowing) or parks for them without a companion's place: they
-   stay with the player until StopFollowing ends it. The pointer renders only where stopfollowing.yaml offers it. #}
+   stay with the player until StopFollowing ends it. Each pointer renders only where its action is offered: _canStop
+   is stopfollowing.yaml's rules, _canWaitOrResume adds those of waitforplayerhere.yaml and resumefollowing.yaml. #}
 {% set _actionsOffered = render_mode == "action" or (render_mode == "full" and default(responseTarget.type, "none") != "none") %}
 {% if player and player.UUID and actorUUID != player.UUID and not exists("stealthHiddenPlayer") %}
 {% set followState = sever_follow_state(actorUUID) %}
 {% if followState != "" and is_sever_follower(actorUUID) == "" %}
 {% set actor = decnpc(actorUUID) %}
-{% set _canStop = _actionsOffered and not is_in_combat(actorUUID) and sever_in_scene(actorUUID) == "" %}
+{% set _canStop = _actionsOffered and not is_in_combat(actorUUID) and sever_in_scene(actorUUID) == "" and is_kidnap_victim(actorUUID) == "" %}
+{% set _canWaitOrResume = _canStop and sever_in_custody(actorUUID) == "" and sever_on_errand(actorUUID) == "" %}
 ## Tagging Along With {{ player.name }}
 {% if render_mode == "dialogue_target" %}
 {% if followState == "waiting" %}
@@ -23,6 +25,9 @@
 {% if _canStop %}
 - Saying so does not end it: only the **TagAlong** action category's **StopFollowing** does.
 {% endif %}
+{% if _canWaitOrResume and followState != "waiting" %}
+- Staying at this spot until {{ player.name }} comes back is not leaving them: that is the **Companionship** action category's **WaitForPlayerHere**.
+{% endif %}
 {% else %}
 {% if followState == "waiting" %}
 - You are waiting here for {{ player.name }}, though you are not their companion. You stay until {{ player.name }} comes back for you or you go back to your own business.
@@ -31,6 +36,13 @@
 {% endif %}
 {% if _canStop %}
 - When you go back to your own business, or {{ player.name }} sends you off, select the **TagAlong** action category, then **StopFollowing**, in that same line.
+{% endif %}
+{% if _canWaitOrResume %}
+{% if followState == "waiting" %}
+- When {{ player.name }} calls you to come along again and you go, select the **Companionship** action category, then **ResumeFollowing**, in that same line.
+{% else %}
+- When {{ player.name }} tells you to wait here, or you decide to stay at this spot until they come back for you, select the **Companionship** action category, then **WaitForPlayerHere**, in that same line.
+{% endif %}
 {% endif %}
 {% endif %}
 {% endif %}

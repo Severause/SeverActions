@@ -856,6 +856,40 @@ Function ClearPreset(Actor akActor)
     _ClearPresetForIdx(akActor, slotIdx, active)
 EndFunction
 
+Function TakeOffForOwnGear(Actor akActor, Int presetIdx)
+    {The auto-switch: take the active preset off an NPC up from bed and put the
+     gear they wore before it back on (after Native_Outfit_BeginOwnGear). Unlike
+     ClearPreset it never calls SetOutfit: the original outfit it would put back
+     can be an older one than the parked, and its pieces would join what they
+     wore. The preset and its situations stay.}
+    Int slotIdx = SeverActionsNative.Native_OutfitSlot_GetSlot(akActor)
+    if slotIdx < 0 || presetIdx < 0
+        return
+    endif
+    Int opToken = _BeginOwnedOutfitOp(akActor)
+    ; A preset that went on before the suspend, or another copy of the event.
+    if SeverActionsNative.Native_OutfitSlot_GetActivePreset(akActor) != presetIdx
+        _EndOwnedOutfitOp(akActor, opToken, 0)
+        return
+    endif
+
+    ; Un-mark first, as _TeardownPresetForIdx does.
+    SeverActionsNative.Native_OutfitSlot_SetActivePreset(akActor, -1)
+    SeverActionsNative.Native_Outfit_SetActivePreset(akActor, "")
+    StorageUtil.SetIntValue(akActor, KEY_PRESET_ACTIVE, 0)
+
+    RemovePresetItemsFromActor(akActor, slotIdx, presetIdx)
+    ; Guardians first: RestoreSatchelToActor drains the rest wholesale.
+    RestoreGuardianContainers(akActor, slotIdx)
+    RestoreSatchelToActor(akActor, slotIdx)
+    ; Refused under a legacy lock, whose suppression it is.
+    SeverActionsNativeExt2.Native_Outfit_ReleaseDefaultOutfitSuppression(akActor)
+
+    Int put = SeverActionsNativeExt2.Native_Outfit_WearOwnGear(akActor)
+    _EndOwnedOutfitOp(akActor, opToken, 2000)
+    Log("TakeOffForOwnGear: preset " + presetIdx + " off " + akActor.GetDisplayName() + ", " + put + " own piece(s) on")
+EndFunction
+
 Function _ClearPresetForIdx(Actor akActor, Int slotIdx, Int presetIdx)
     {Tag-based teardown of presetIdx (_TeardownPresetForIdx). Caller:
      ClearPreset. Keep the signature: a save can hold a suspended frame that

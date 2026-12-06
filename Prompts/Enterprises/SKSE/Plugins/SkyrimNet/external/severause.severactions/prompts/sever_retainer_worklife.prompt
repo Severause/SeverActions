@@ -51,7 +51,7 @@ They do not work alone. Also posted at {% if location and location != "" %}{{ lo
 - Do not force it every week — some weeks are solitary even in company. But when a crewmate belongs in the entry, they are the first choice for "withNpc" over any random local.
 {% endif %}
 The arrangement: {{ arrangementDesc }}
-How they feel toward {{ playerName }} right now: {{ mood }}{% if moraleTrend and moraleTrend != "" %} and {{ moraleTrend }}{% endif %}.{% if status == "Jailed" %} They are in jail this week, not at the work.{% elif status == "Troubled" or status == "Grace" %} They are owed back-wages.{% endif %}
+How they feel about working for {{ playerName }} right now: {{ mood }}{% if moraleTrend and moraleTrend != "" %} and {{ moraleTrend }}{% endif %}.{% if status == "Jailed" %} They are in jail this week, not at the work.{% elif status == "Troubled" or status == "Grace" %} They are owed back-wages.{% endif %}
 {% if grievance and grievance != "" %}
 What is eating at them (let this color the whole entry — it is the season the week happened in): {{ grievance }}
 {% endif %}
@@ -177,6 +177,9 @@ Write {{ retainerName }}'s journal entry for this week of their work ({{ job }})
 
 ## A Letter to {{ playerName }} (optional, rare)
 - Most weeks, leave "letter", "letterSubject" and "letterMatter" empty: a routine week does not move anyone to pay a courier.
+{% if not deliverRaiseLetter %}
+- Never a letter asking for better pay, a bigger share or easier terms: that is for a talk face to face. Wages gone unpaid are another matter.
+{% endif %}
 - Write one only when something this week would make {{ retainerName }} write: a setback they must flag, trouble closing in (heat, a near-arrest, wages gone unpaid, a threat), a decision they want {{ playerName }} to weigh in on, or news worth a courier's coin. Two to four sentences from {{ retainerName }} to {{ playerName }} ("you"): a deliberate message, not a copy of the diary, stating the matter and what they want (to meet, a decision, a warning, simply to be heard).
 - It fits the arrangement and mood: a coerced or tribute worker writes guarded, clipped or bitter; a loyal partner writes plainly and warmly. Stay in character, name no one traveling with {{ playerName }}, and honor the tone and content settings above.
 - Do not sign it: the courier adds {{ retainerName }}'s name.
@@ -193,7 +196,7 @@ Write {{ retainerName }}'s journal entry for this week of their work ({{ job }})
 {% else %}
 - They ask for a bigger share of what the venture earns, to keep about {{ raiseAsk.toTheirSharePct }}% instead of {{ raiseAsk.fromTheirSharePct }}%, in a voice that fits their mood.
 {% endif %}
-- "letterSubject" names the ask; "letterMatter" states the exact terms they want in 1-2 plain sentences.
+- This letter says plainly what they ask for. "letterSubject" names the ask; leave "letterMatter" empty.
 {% endif %}
 {% if deliverCaughtLetter %}
 

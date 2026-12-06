@@ -210,7 +210,7 @@ Bool Function Native_Outfit_IsExternallyControlled(Actor akActor) Global Native
  Tailor's until asked), the Raiment mod dressing them, a kidnap captive, a
  jailed prisoner or an arrest in progress. Also true for an NPC in bed, so
  another mod's sleepwear stays on, unless SA's own auto-switch dresses them for
- sleep.}
+ sleep, and while another mod undresses them with an armor that draws nothing.}
 
 Function Native_Outfit_SetDeferBondage(Bool abEnabled) Global Native
 {Toggle for the Diary of Mine / Paradise Halls deferral above (default ON; off =

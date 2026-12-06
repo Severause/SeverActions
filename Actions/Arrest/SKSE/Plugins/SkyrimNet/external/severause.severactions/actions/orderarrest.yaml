@@ -1,6 +1,6 @@
 customCategory: arrest
 name: OrderArrest
-description: "Use when the speaker, a jarl or housecarl, decides in this line to have someone taken into custody; the nearest guard does it. A person here is arrested on the spot; someone elsewhere is fetched and brought back to the speaker for judgment; {{ player.name }} is confronted over their bounty. Not for rants about criminals, threats, or wishes that someone would arrest them; nothing happens without a guard within earshot."
+description: "Use when the speaker, a jarl or housecarl, decides in this line to have someone taken into custody; the nearest guard does it. A person here is arrested on the spot; someone elsewhere is arrested and brought back to the speaker for judgment; {{ player.name }} is confronted over their bounty. Not for rants about criminals, threats, or wishes that someone would arrest them; nothing happens without a guard within earshot."
 questEditorId: SeverActions
 scriptName: SeverActions_Arrest
 executionFunctionName: OrderArrest_Execute

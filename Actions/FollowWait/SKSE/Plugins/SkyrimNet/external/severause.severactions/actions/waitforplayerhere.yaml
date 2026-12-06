@@ -1,6 +1,6 @@
 customCategory: sa_companionship
 name: WaitForPlayerHere
-description: "Use when {{ player.name }} tells the speaker, who is walking with them as a companion or tagging along, to wait, stay or hold here, or the speaker decides now to stay behind: they stay around this spot until {{ player.name }} calls them to follow again (ResumeFollowing). Not for telling {{ player.name }} to wait, going ahead to wait somewhere else (Journeys), or parting ways (DismissFollower; a tag-along leaving for their own business is TagAlong)."
+description: "Use when {{ player.name }} tells the speaker, who is walking with them as a companion or tagging along, to wait, stay or hold here, or the speaker decides now to stay behind: they stay around this spot until {{ player.name }} calls them to follow again (ResumeFollowing). Not for telling {{ player.name }} to wait, going ahead to wait somewhere else (travel), or parting ways (DismissFollower; a tag-along leaving for their own business is TagAlong)."
 questEditorId: SeverActions
 scriptName: SeverActions_FollowerManager
 executionFunctionName: CompanionWaitWith
@@ -98,6 +98,15 @@ eligibilityRules:
   - conditions:
       # Not while the guards hold them (Custody::IsHeld); "" = free.
       - decoratorName: "sever_in_custody"
+        arguments: ["currentActor"]
+        comparisonOperator: "=="
+        expectedValue: ""
+    logicalOperator: "AND"
+    required: true
+  - conditions:
+      # Walking for an IntelEngine task: its packages would outrank this, and its
+      # own actions end it. "" = not on one.
+      - decoratorName: "sever_on_errand"
         arguments: ["currentActor"]
         comparisonOperator: "=="
         expectedValue: ""

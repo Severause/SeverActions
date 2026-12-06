@@ -649,6 +649,37 @@ Function _GiveItem(Actor akActor, Actor akTarget, String itemName, Int aiCount, 
     endif
 EndFunction
 
+Function DropItem_Execute(Actor akActor, String itemName, Int aiCount = 1)
+{Drops at akActor's feet what itemName lists: items by name, several split at commas, each with an
+ optional count, and the words weapons, shield and armor for every item of that kind (ItemList_Drop).
+ The give idle plays first. One item_dropped event; what was not there or was kept is named in one
+ item_drop_failed.}
+    if !akActor || itemName == "" || akActor == Game.GetPlayer()
+        Debug.Trace("[SeverActions_Loot] DropItem refused: actor " + akActor + ", item '" + itemName + "'")
+        return
+    endif
+    if aiCount < 1
+        aiCount = 1
+    endif
+    String dropperName = akActor.GetDisplayName()
+    if IdleGive
+        PlayAnimationAndWait(akActor, IdleGive, 2.0)
+    endif
+    String result = SeverActionsNativeExt2.ItemList_Drop(akActor, itemName, aiCount)
+    ResetToDefaultIdle(akActor)
+    String dropped = SeverActionsNativeExt2.Json_GetString(result, "/dropped")
+    String missing = SeverActionsNativeExt2.Json_GetString(result, "/missing")
+    Debug.Trace("[SeverActions_Loot] DropItem: " + dropperName + " dropped '" + dropped + "' of '" + itemName + "'; missing '" + missing + "'")
+    if dropped != ""
+        SkyrimNetApi.RegisterEvent("item_dropped", dropperName + " dropped " + dropped + " on the ground", akActor, None)
+        if missing != ""
+            SkyrimNetApi.RegisterEvent("item_drop_failed", dropperName + " couldn't drop everything asked for: " + missing, akActor, None)
+        endif
+    elseif missing != ""
+        SkyrimNetApi.RegisterEvent("item_drop_failed", dropperName + " didn't drop " + itemName + ": " + missing, akActor, None)
+    endif
+EndFunction
+
 Function GiveItemForm_Execute(Actor akActor, Actor akTarget, Form akItem, Int aiCount = 1)
 {Hand a specific item form to akTarget with the give animation, for an item a
  name lookup cannot find (a courier letter retitled at delivery). No walk-up
@@ -1257,7 +1288,8 @@ going. A diary opens the diary viewer instead when the interface is available.}
     endif
 
     ; Their pack first, then the player's. Reading is non-destructive, so a
-    ; player's book is read in place, no transfer: the text is read from the base form.
+    ; player's book is read in place, no transfer. The find tells the DLL whose copy
+    ; the text below is read from (a quest letter's names are the copy's).
     Form bookForm = None
     Bool borrowed = false
     if bookName != ""
@@ -1278,7 +1310,17 @@ going. A diary opens the diary viewer instead when the interface is available.}
         return
     endif
 
+    ; A quest-made copy has a name of its own ("Letter from Aventus"), which the find worked out;
+    ; the record's name still holds the tag ("Letter from <Alias=Enemy>").
     String actualBookName = bookForm.GetName()
+    Actor bookHolder = akActor
+    if borrowed
+        bookHolder = Game.GetPlayer()
+    endif
+    String copyName = SeverActionsNativeExt2.GetCustomItemName(bookHolder, bookForm)
+    if copyName != ""
+        actualBookName = copyName
+    endif
     String npcName = akActor.GetDisplayName()
 
     ; A "'s Diary" title opens the diary viewer instead: the player picks one

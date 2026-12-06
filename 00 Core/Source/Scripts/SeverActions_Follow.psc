@@ -107,6 +107,7 @@ Int Property HELD_PACKAGE_STATE   = 2048 AutoReadOnly
 Int Property HELD_ROUTINE         = 4096 AutoReadOnly
 Int Property HELD_WFP_STAMP       = 8192 AutoReadOnly
 Int Property HELD_WFP_SET         = 16384 AutoReadOnly
+Int Property HELD_ERRAND          = 32768 AutoReadOnly
 Int Property HELD_HANDS_OFF       = 1048576 AutoReadOnly
 Int Property HELD_UNLED_TRACKING  = 2097152 AutoReadOnly
 Int Property HELD_NFF_MANAGED     = 4194304 AutoReadOnly
@@ -382,6 +383,11 @@ Event OnSkyrimNetPackageAdded(String eventName, String strArg, Float numArg, For
     EndIf
     ; A companion or a teammate keeps the follow it has, SA's or another framework's.
     If akActor.IsPlayerTeammate() || SeverActionsNativeExt.Native_GetIsFollower(akActor)
+        Return
+    EndIf
+    ; Someone SeverActions holds on the player with its own package (Arrest's trespass hold, Ambush's standoff
+    ; hold) is not tagging along: the hold's end takes SkyrimNet's follow off them too.
+    If SeverActionsNativeExt2.Trespass_HoldsUp(akActor) || SeverActionsNativeExt2.Venture_IsAmbushThug(akActor)
         Return
     EndIf
     ; StartFollowing's own test: where SA would lead nobody, SkyrimNet's follow stays.
@@ -815,6 +821,19 @@ Function ExitSafeInteriorSandbox(Actor akActor)
                 ClearWaitingFaction(akActor)
             EndIf
 
+            ; Arrested, a captive or their captor, or another mod's: released where they stand, its packages go on. A
+            ; held companion's follow stays recorded; custody and captivity restore theirs when they end.
+            Int yieldTo = SeverActionsNativeExt2.Sched_HoldYield(akActor)
+            If yieldTo == 6 || yieldTo == 7 || yieldTo == 9 || SeverActionsNativeExt2.Custody_IsHeld(akActor) || \
+                SeverActionsNativeExt.Native_Kidnap_GetPhase(akActor) != 0 || SeverActionsNativeExt.Native_Kidnap_FindVictimOf(akActor)
+                If yieldTo == 9 && !SeverActions_ModuleBase.IsFollowHandsOff(akActor)
+                    SetActivelyFollowing(akActor, true)
+                EndIf
+                akActor.EvaluatePackage()
+                Debug.Trace("[SeverActions_Follow] Safe interior sandbox ended: " + akActor.GetDisplayName() + " is held, left where they are")
+                Return
+            EndIf
+
             ; Walk With Me leads them: its packages take over where they stand, so no follow
             ; re-driven, no move and no AI reset.
             If SeverActionsNativeExt2.WalkWithMe_Leads(akActor)
@@ -876,12 +895,21 @@ Function StripSafeInteriorHeld(Actor akActor, Int aiHeld, Bool abFinish)
 
     ; Remove the override UNCONDITIONALLY: if the flag desyncs from it, a
     ; flag-gated strip leaves a priority-100 override outranking follow (95) and
-    ; no entry point can pull them out. Repeated as in ExitSafeInteriorSandbox.
-    ; Home / work / furniture sandboxes use other packages and are untouched.
-    Int removeIter = 0
-    While removeIter < 5
+    ; no entry point can pull them out. PapyrusUtil can stack an override added
+    ; twice, so the removal repeats (at most 5 passes) while the override count
+    ; still drops; a count that holds is another package's (home, work, furniture).
+    RemoveWaitSandboxPackages(akActor)
+    Int overrides = ActorUtil.CountPackageOverride(akActor)
+    Int removeIter = 1
+    While removeIter < 5 && overrides > 0
         RemoveWaitSandboxPackages(akActor)
-        removeIter += 1
+        Int after = ActorUtil.CountPackageOverride(akActor)
+        If after < overrides
+            overrides = after
+            removeIter += 1
+        Else
+            removeIter = 5
+        EndIf
     EndWhile
 
     ; State cleanup only when we were actually flagged relaxing.
@@ -1868,13 +1896,18 @@ Function StartFollowing(Actor akActor)
         return
     endif
 
-    ; The Final Audit is unrecruitable by design (same guard as RegisterFollower).
-    if SeverActionsNativeExt2.Venture_Audit_IsCollector(akActor)
+    ; The Final Audit lets none of its detail go but the soldiers enterpriseLevyRecruitable frees.
+    if SeverActions_ModuleBase.AuditRefusesFollow(akActor)
         SkyrimNetApi.RegisterEvent("follower_recruit_failed",             akActor.GetDisplayName() + " serves the Imperial Treasury alone - the Final Audit follows no one. Whatever business " + Game.GetPlayer().GetDisplayName() + " has with them can be conducted right where they stand.",             akActor, None)
         return
     endif
 
     SeverActions_FollowerManager fmTO = Game.GetFormFromFile(0x000D62, "SeverActions.esp") as SeverActions_FollowerManager
+
+    ; Called back from an IntelEngine task (FollowerManager's follow core does the same).
+    If HeldSure(HeldState(akActor), HELD_ERRAND)
+        akActor.SendModEvent("SeverActions_ReleaseActor", "intelengine errand")
+    EndIf
 
     ; Hands off: another framework owns them, or Tracking mode for a rostered
     ; follower or a player teammate (D45). Never register our package or set
@@ -1980,10 +2013,19 @@ EndFunction
 Function TagAlong_Execute(Actor akActor)
     {The StartFollowing action (an NPC agreeing in dialogue to tag along): with followersTagAlongAsk on, a card asks
      the player first and OnTagAlongChoice starts the follow on a yes; off, StartFollowing at once. The player's own
-     orders call StartFollowing directly and never ask.}
+     orders call StartFollowing directly and never ask. A tag-along SA parked, whom startfollowing.yaml offers it to,
+     follows again with no card: they agreed when they first came along.}
     if !akActor || akActor.IsDead()
         return
     endif
+    ; A wait keeps hasFollowPkg, which tells a parked tag-along from anyone else SA parks.
+    If IsSandboxing(akActor) && SeverActionsNative.Native_GetHasFollowPkg(akActor) && !SeverActionsNativeExt.Native_GetIsFollower(akActor)
+        SeverActions_FollowerManager fmResume = Game.GetFormFromFile(0x000D62, "SeverActions.esp") as SeverActions_FollowerManager
+        If fmResume
+            fmResume.CompanionFollow(akActor)
+            Return
+        EndIf
+    EndIf
     Int asked = SeverActionsNativeExt2.Magelight_OpenTagAlongPrompt(akActor, 20000)
     If asked == 1
         Debug.Trace("[SeverActions_Follow] TagAlong: asked the player about " + akActor.GetDisplayName())
@@ -2021,11 +2063,16 @@ Event OnTagAlongChoice(String eventName, String strArg, Float numArg, Form sende
 EndEvent
 
 Function StopFollowing(Actor akActor)
-    {Stop casual following: free the pool seat and LinkedRef, and any legacy
-     SkyrimNet FollowPlayer registration.}
+    {Stop casual following: free the pool seat and LinkedRef, SA's own wait, and
+     any legacy SkyrimNet FollowPlayer registration. SA's own state only, never
+     the teammate flag or another framework's packages or factions:
+     stopfollowing.yaml offers it to a tag-along another framework leads too.}
     if !akActor
         return
     endif
+
+    ; Read before the teardown: with SA's sandbox flag the wait is SA's own.
+    Bool saWait = IsSandboxing(akActor)
 
     ; Sandbox teardown, ungated.
     SetSandboxFlag(akActor, false)
@@ -2039,6 +2086,16 @@ Function StopFollowing(Actor akActor)
         If SeverActions_FollowerFollowKW
             SeverActionsNative.LinkedRef_Clear(akActor, SeverActions_FollowerFollowKW)
         EndIf
+        ; A parked tag-along's wait ends with the tag-along: left at 1, the flag
+        ; refuses the schedule refill below (SCHED_HOLD_WAITING) and reads as a
+        ; wait to a framework that leads them. Without SA's sandbox flag a 1 is
+        ; that framework's own wait and stays.
+        If saWait
+            If akActor.GetAV("WaitingForPlayer") == 1.0
+                akActor.SetAV("WaitingForPlayer", 0)
+            EndIf
+            ClearWaitingFaction(akActor)
+        EndIf
     EndIf
     ; A legacy casual's SkyrimNet FollowPlayer (a no-op otherwise; SkyrimNet
     ; re-evaluates the package itself).
@@ -2051,6 +2108,10 @@ Function StopFollowing(Actor akActor)
     SeverActions_FollowerManager fmStop = Game.GetFormFromFile(0x000D62, "SeverActions.esp") as SeverActions_FollowerManager
     If fmStop
         fmStop.RefillSchedAliasesAfterStop(akActor)
+    EndIf
+    ; The wait override is off: re-evaluate now, as StopSandbox does.
+    If saWait
+        akActor.EvaluatePackage()
     EndIf
 
     Debug.Notification(SeverActionsNativeExt2.Native_L10nFmt("follow.stoppedFollowingYou", ("" + akActor.GetDisplayName())))

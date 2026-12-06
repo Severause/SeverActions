@@ -502,6 +502,13 @@ Function ForceAttack(Actor akAttacker, Actor akTarget)
     StorageUtil.UnsetFormValue(akAttacker, "SeverCombat_ReceivedYieldFrom")
     StorageUtil.UnsetFormValue(akTarget, "SeverCombat_ReceivedYieldFrom")
 
+    ; A dismissed companion kept in peace (KeptPeace.h) who turns on the player's side gets their
+    ; own faction and aggression back. After the FullCleanup calls above, whose yield or ceasefire
+    ; restore would write the capped aggression over it.
+    If akTarget == Game.GetPlayer() || akTarget.IsPlayerTeammate()
+        SeverActionsNativeExt2.KeptPeace_End(akAttacker)
+    EndIf
+
     ; Both actors: FullCleanup restores whichever one ForcedCombatMonitor sees leave combat.
     StoreOriginalValues(akAttacker)
     StoreOriginalValues(akTarget)

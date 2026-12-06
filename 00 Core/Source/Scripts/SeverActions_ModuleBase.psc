@@ -354,6 +354,26 @@ Actor Function VerbActor(Form akSender, Int aiFormId, String asName) Global
     Return a
 EndFunction
 
+Bool Function AuditRefusesFollow(Actor akActor) Global
+    {True when the Final Audit keeps akActor from following anyone: the General and his two
+     Legates always, one of the twelve soldiers unless enterpriseLevyRecruitable is on. The
+     sever_audit_refuses_follow decorator gives the same answer.}
+    If !akActor || !SeverActionsNativeExt2.Venture_Audit_IsCollector(akActor)
+        Return False
+    EndIf
+    If !SeverActionsNativeExt2.Settings_GetBool("enterpriseLevyRecruitable")
+        Return True
+    EndIf
+    Int i = 0
+    While i < 3
+        If SeverActionsNativeExt2.Venture_Audit_Collector(i) == akActor
+            Return True
+        EndIf
+        i += 1
+    EndWhile
+    Return False
+EndFunction
+
 ; The follow gate (plan D45)
 
 Bool Function IsFollowHandsOff(Actor akActor) Global

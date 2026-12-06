@@ -369,7 +369,21 @@ Function Undress_Execute(Actor akActor)
         endif
         i += 1
     endwhile
-    
+
+    ; A piece on no slot (a ring a jewelry mod took the slot off) is on no
+    ; GetWornForm slot; the pre-stash already holds it.
+    If preWornArmor
+        Int slotlessIdx = 0
+        While slotlessIdx < preWornArmor.Length
+            Armor slotlessItem = preWornArmor[slotlessIdx] as Armor
+            If slotlessItem && slotlessItem.GetSlotMask() == 0 && akActor.IsEquipped(slotlessItem) && SeverActionsNativeExt2.Native_Outfit_PieceGuard(slotlessItem) == 0
+                akActor.UnequipItem(slotlessItem, true, true)
+                removedCount += 1
+            EndIf
+            slotlessIdx += 1
+        EndWhile
+    EndIf
+
     ; The undress variant keeps DefaultOutfit suppressed: plain
     ; ClearLockedOutfit restores it on the base, and the engine re-dresses the
     ; NPC on the next AI evaluation.
@@ -3052,6 +3066,7 @@ Function Maintenance()
     RegisterForModEvent("SeverActions_OutfitAliasDisplaced", "OnOutfitAliasDisplaced")
     RegisterForModEvent("SeverActions_RosterChanged", "OnRosterChanged_Outfit")
     RegisterForModEvent("SeverActions_UndressEnded", "OnUndressEnded_Outfit")
+    RegisterForModEvent("SeverActions_OutfitOwnGear", "OnOwnGear_Outfit")
 
     ; Animation frameworks: suspend the outfit lock during scenes. Both hook
     ; pairs are global (every scene).
@@ -3592,6 +3607,21 @@ Event OnUndressEnded_Outfit(String eventName, String strArg, Float numArg, Form 
     Actor akActor = sender as Actor
     If SeverActionsNativeExt2.Native_IsIEDInstalled() && akActor
         SeverActions_IEDLib.Show(akActor)
+    EndIf
+EndEvent
+
+Event OnOwnGear_Outfit(String eventName, String strArg, Float numArg, Form sender)
+    {The auto-switch: an NPC up from bed wore no preset before it. Takes the sleep
+     outfit off (strArg, still the active preset) and puts their own gear back on;
+     sender = the actor.}
+    Actor akActor = sender as Actor
+    SeverActions_OutfitSlot slotSys = GetSlotScript()
+    If !akActor || !slotSys
+        Return
+    EndIf
+    Int presetIdx = SeverActionsNativeExt2.Native_Outfit_BeginOwnGear(akActor, strArg) - 1
+    If presetIdx >= 0
+        slotSys.TakeOffForOwnGear(akActor, presetIdx)
     EndIf
 EndEvent
 

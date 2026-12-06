@@ -1,7 +1,10 @@
 {% if render_mode == "full" or render_mode == "action" or render_mode == "dialogue_target" %}
 {# Adds to SkyrimNet's own 0410_equipment (never replaces it). In "action", where base 0410 renders nothing, the drill-down's
    list; in full/dialogue_target, a renamed item's game name (the name the Outfit actions match). Name items as base 0410
-   does (keep them in step). The "you" rule is for "full" only; SA's background prompts read "transform" bios as outsiders. #}
+   does (keep them in step). The "you" rule is for "full" only; SA's background prompts read "transform" bios as outsiders.
+   It must say what 0410 shows: with an appearance capture that covers the outfit (SkyrimNet 1.4.1+), 0410 lists only the
+   slots in eq_outside, so the rule points at Appearance too. get_appearance_state is called only where
+   sever_has_appearance_state says SkyrimNet has it: an unknown function logs a render warning on every render. #}
 {% set eq_worn = get_worn_equipment(actorUUID) %}
 {% if render_mode == "action" %}
     ## Worn Equipment
@@ -51,7 +54,51 @@
     Worn items that also go by another name: {{ join(unique(eq_renamed), ", ") }}.
     {% endif %}
     {% if render_mode == "full" %}
+        {% set eq_covers = false %}
+        {% if sever_has_appearance_state(actorUUID) == "1" %}
+            {% set eq_covers = get_appearance_state(actorUUID).covers_outfit %}
+        {% endif %}
+        {% set eq_outside = ["leftHand", "rightHand", "shield", "neck", "finger"] %}
+        {% set eq_outfit_ids = [] %}
+        {% if eq_covers %}
+            {% for eq_slot, eq_item in eq_worn %}
+                {% if not (eq_item.equipment_slot in eq_outside) %}
+                    {% set eq_outfit_ids = append(eq_outfit_ids, eq_item.formID) %}
+                {% endif %}
+            {% endfor %}
+        {% endif %}
+        {# Listed: what 0410 shows. Hidden: worn outside the outfit but turned off in SkyrimNet's item settings, so no
+           line may claim it is absent. #}
+        {% set eq_has_listed = false %}
+        {% set eq_has_hidden = false %}
+        {% for eq_slot, eq_item in eq_worn %}
+            {% if index(eq_outfit_ids, eq_item.formID) == -1 %}
+                {% if is_item_enabled(eq_item.formID) %}
+                    {% set eq_has_listed = true %}
+                {% else %}
+                    {% set eq_has_hidden = true %}
+                {% endif %}
+            {% endif %}
+        {% endfor %}
+        {% if eq_covers %}
+            {% if eq_has_listed and eq_has_hidden %}
+    What you are wearing right now is what is described under Appearance & Physical State, plus the items listed under Worn Equipment, whatever was said earlier.
+            {% else if eq_has_listed %}
+    What you are wearing right now is exactly what is described under Appearance & Physical State, plus the items listed under Worn Equipment; you are not wearing or holding anything else, whatever was said earlier.
+            {% else if eq_has_hidden %}
+    What you are wearing right now is what is described under Appearance & Physical State, whatever was said earlier.
+            {% else %}
+    What you are wearing right now is exactly what is described under Appearance & Physical State, with no weapons, shields, amulets, or rings equipped; you are not wearing or holding anything else, whatever was said earlier.
+            {% endif %}
+        {% else %}
+            {% if eq_has_listed and eq_has_hidden %}
+    Worn Equipment shows what you have on right now, whatever was said earlier.
+            {% else if eq_has_listed %}
     Worn Equipment is exactly what you have on right now; you are not wearing anything else, whatever was said earlier.
+            {% else if not eq_has_hidden %}
+    You are not wearing or holding anything right now, whatever was said earlier.
+            {% endif %}
+        {% endif %}
     {% endif %}
 {% endif %}
 {% endif %}

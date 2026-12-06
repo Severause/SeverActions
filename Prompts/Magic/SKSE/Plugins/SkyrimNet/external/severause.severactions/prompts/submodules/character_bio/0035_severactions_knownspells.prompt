@@ -1,5 +1,7 @@
 {% if render_mode == "full" or render_mode == "action" %}
-{# The speaker's own spells by school (get_spell_list), in their full profile and the drill-down, where the Magic actions name them. #}
+{# The speaker's own spells by school (get_spell_list), in their full profile and the drill-down, where the Magic actions name them.
+   Each name carries the engine's hostile flag (any effect marked Hostile) and its delivery, because a school says nothing
+   about what a spell does: mods put stuns and damage under Restoration. CastSpell refuses a harmful spell on a friend. #}
 {% set spells = get_spell_list(actorUUID) %}
 {% if spells and length(spells) > 0 %}
 {% set restoration_spells = [] %}
@@ -9,18 +11,40 @@
 {% set conjuration_spells = [] %}
 {% set enchanting_spells = [] %}
 {% for spell in spells %}
+{% if spell.isHostile %}
+{% set kind = "harmful" %}
+{% else %}
+{% set kind = "helpful" %}
+{% endif %}
+{% set reach = "" %}
+{% if spell.delivery == "Self" %}
+{% if spell.isHostile %}
+{% set reach = ", strikes everyone around the caster" %}
+{% else %}
+{% set reach = ", on the caster" %}
+{% endif %}
+{% elif spell.delivery == "Touch" %}
+{% set reach = ", touch" %}
+{% elif spell.delivery == "Aimed" %}
+{% set reach = ", aimed" %}
+{% elif spell.delivery == "TargetActor" %}
+{% set reach = ", at one target" %}
+{% elif spell.delivery == "TargetLocation" %}
+{% set reach = ", at a spot on the ground" %}
+{% endif %}
+{% set tagged = spell.name + " (" + kind + reach + ")" %}
 {% if spell.school == "Restoration" %}
-{% set restoration_spells = append(restoration_spells, spell.name) %}
+{% set restoration_spells = append(restoration_spells, tagged) %}
 {% elif spell.school == "Destruction" %}
-{% set destruction_spells = append(destruction_spells, spell.name) %}
+{% set destruction_spells = append(destruction_spells, tagged) %}
 {% elif spell.school == "Alteration" %}
-{% set alteration_spells = append(alteration_spells, spell.name) %}
+{% set alteration_spells = append(alteration_spells, tagged) %}
 {% elif spell.school == "Illusion" %}
-{% set illusion_spells = append(illusion_spells, spell.name) %}
+{% set illusion_spells = append(illusion_spells, tagged) %}
 {% elif spell.school == "Conjuration" %}
-{% set conjuration_spells = append(conjuration_spells, spell.name) %}
+{% set conjuration_spells = append(conjuration_spells, tagged) %}
 {% elif spell.school == "Enchanting" %}
-{% set enchanting_spells = append(enchanting_spells, spell.name) %}
+{% set enchanting_spells = append(enchanting_spells, tagged) %}
 {% endif %}
 {% endfor %}
 {% if length(restoration_spells) + length(destruction_spells) + length(alteration_spells) + length(illusion_spells) + length(conjuration_spells) + length(enchanting_spells) > 0 %}
@@ -44,6 +68,7 @@ Conjuration: {{ join(conjuration_spells, ", ") }}
 {% if length(enchanting_spells) > 0 -%}
 Enchanting: {{ join(enchanting_spells, ", ") }}
 {% endif %}
+A harmful spell hurts or overpowers whoever it hits, friend or foe, whatever its school, and never heals anyone: a wound is mended only with a helpful spell. One that strikes everyone around the caster is never cast outside a fight. A spell marked on the caster lands on the caster; only a few such spells, like Grand Healing, also reach those nearby. A spell that mends, sways or commands the living finds nothing to take hold of in a corpse and is not cast on one: raising the dead takes a spell made for it. A spell is named by its name alone, without the words in parentheses.
 {% endif %}
 {% endif %}
 {% endif %}

@@ -38,6 +38,7 @@ Function CastSpell_Execute(Actor akCaster, String spellName, String targetName, 
     EndIf
 
     ; Only a spell the caster knows, so the LLM cannot invent one.
+    spellName = SpellNameFromList(spellName)
     Spell spellToCast = SeverActionsNative.FindSpellOnActor(akCaster, spellName) as Spell
     If !spellToCast
         SeverActionsNative.Native_OutfitSlot_Log("[SpellCast] " + akCaster.GetDisplayName() + " doesn't know spell '" + spellName + "'")
@@ -47,6 +48,12 @@ Function CastSpell_Execute(Actor akCaster, String spellName, String targetName, 
     SeverActionsNative.Native_OutfitSlot_Log("[SpellCast] resolved spell: " + spellToCast.GetName())
 
     ObjectReference targetRef = ResolveTarget(akCaster, spellToCast, targetName)
+    If _RefuseCastOnDead(akCaster, spellToCast, targetRef as Actor)
+        Return
+    EndIf
+    If _RefuseHarmfulCast(akCaster, spellToCast, targetRef as Actor)
+        Return
+    EndIf
     Bool markerPlaced = false
     If !targetRef
         SeverActionsNative.Native_OutfitSlot_Log("[SpellCast] no target resolved - placing aim marker")
@@ -60,8 +67,79 @@ Function CastSpell_Execute(Actor akCaster, String spellName, String targetName, 
     SeverActionsNative.Native_OutfitSlot_Log("[SpellCast] target=" + targetRef + " markerPlaced=" + markerPlaced)
 
     ; No SkyrimNet event for a cast: it is visible in game and the action call already reached the LLM,
-    ; so an event would only add a redundant line. Failures narrate so the player learns why.
+    ; so an event would only add a redundant line. Failures narrate so the player learns why
+    ; (SpellCastAlias._GiveUpCast for a cast that never went out).
     _DispatchOneCast(akCaster, spellToCast, targetRef, bDualCasting, bUseMagicka, bHealToFull, markerPlaced)
+EndFunction
+
+String Function SpellNameFromList(String asName) Global
+    {The spell's own name when the LLM copied a known-spells entry with its tag (0035: "Flames (harmful, aimed)").
+     Only the tag is cut, so a name with parentheses of its own ("SexLab Matchmaker (Self)") stays whole.}
+    Int cut = StringUtil.Find(asName, " (helpful")
+    If cut < 0
+        cut = StringUtil.Find(asName, " (harmful")
+    EndIf
+    If cut > 0
+        Return StringUtil.Substring(asName, 0, cut)
+    EndIf
+    Return asName
+EndFunction
+
+Function NarrateCast(String asText, Actor akCaster) Global
+    {DirectNarration from a caster about their own cast. A named originator passes none of SkyrimNet's speaker filters,
+     so a caster in a scene (vanilla, SexLab or OStim) says nothing.}
+    If !akCaster || SeverActionsNative.Native_IsActorInScene(akCaster) || SeverActionsNative.Native_Outfit_IsInAnimationScene(akCaster)
+        Return
+    EndIf
+    SkyrimNetApi.DirectNarration(asText, akCaster)
+EndFunction
+
+Bool Function _RefuseCastOnDead(Actor akCaster, Spell akSpell, Actor akTarget)
+    {True, after telling the caster why, when the named target is dead and the spell can do nothing to a corpse
+     (Spell_NothingForTheDead). ResolveTarget still finds the dead: reanimation needs them.}
+    If !akTarget || akTarget == akCaster || !akTarget.IsDead()
+        Return false
+    EndIf
+    If !SeverActionsNativeExt2.Spell_NothingForTheDead(akSpell)
+        Return false
+    EndIf
+    SeverActionsNative.Native_OutfitSlot_Log("[SpellCast] " + akCaster.GetDisplayName() + ": " + akSpell.GetName() + \
+        " refused, it does nothing to the dead (target " + akTarget + ")")
+    NarrateCast(akCaster.GetDisplayName() + " holds back: " + akTarget.GetDisplayName() + " is dead, and " + \
+        akSpell.GetName() + " finds nothing to take hold of in a corpse.", akCaster)
+    Return true
+EndFunction
+
+Bool Function _RefuseHarmfulCast(Actor akCaster, Spell akSpell, Actor akTarget)
+    {True, after telling the caster why, when a harmful spell (any effect the engine marks Hostile) is aimed at the player
+     or a companion, would fly straight ahead (no named target) with the player in front, or is self-delivered: the
+     game's self-delivered harmful spells are area blasts that strike everyone around the caster.}
+    If !akSpell.IsHostile()
+        Return false
+    EndIf
+    Actor player = Game.GetPlayer()
+    String why = ""
+    If SeverActionsNativeExt.Native_IsSelfDeliveredSpell(akSpell)
+        why = " would strike everyone around them"
+    ElseIf !akTarget
+        ; The aim marker sits straight ahead of the caster, who in conversation usually faces the player.
+        Float heading = akCaster.GetHeadingAngle(player)
+        If akCaster.GetDistance(player) <= 2048.0 && heading >= -30.0 && heading <= 30.0
+            why = " would fly at " + player.GetDisplayName()
+        EndIf
+    ElseIf akTarget != akCaster
+        If akTarget == player || SeverActionsNativeExt2.FriendlyFire_IsProtected(akTarget)
+            why = " would hurt " + akTarget.GetDisplayName() + ", not help them"
+        EndIf
+    EndIf
+    If why == ""
+        Return false
+    EndIf
+    SeverActionsNative.Native_OutfitSlot_Log("[SpellCast] " + akCaster.GetDisplayName() + ": harmful " + akSpell.GetName() + \
+        " refused (target " + akTarget + ")")
+    SkyrimNetApi.DirectNarration(akCaster.GetDisplayName() + " holds back: " + akSpell.GetName() + " is a harmful spell and" + \
+        why + ".", akCaster)
+    Return true
 EndFunction
 
 Bool Function _RollMisfire(Actor akCaster, Spell akSpell)
@@ -260,8 +338,23 @@ Package Function GetPackageForSlot(ReferenceAlias slot)
     return None
 EndFunction
 
-; SpellCastAlias calls this for the next heal-to-full pass. Takes any free slot: the finishing alias has
-; already cleared itself.
+; SpellCastAlias calls this for the next heal-to-full pass, with the run's counters. Takes any free slot (the
+; finishing alias has already cleared itself), so the counters go to whichever slot the cast landed on.
+Function RecastHeal(Actor akCaster, Spell akSpell, ObjectReference akTarget, Bool bDualCasting, Bool bUseMagicka, Int aiRecasts, Int aiStalls, Float afLastHP, Float afLastTime)
+    If !akCaster || !akSpell || !akTarget
+        Return
+    EndIf
+    If !_DispatchOneCast(akCaster, akSpell, akTarget, bDualCasting, bUseMagicka, true, false)
+        Return
+    EndIf
+    SeverActions_SpellCastAlias slotAlias = _SlotOf(akCaster) as SeverActions_SpellCastAlias
+    If slotAlias
+        slotAlias.ContinueHealRun(akCaster, aiRecasts, aiStalls, afLastHP, afLastTime)
+    EndIf
+EndFunction
+
+; Kept for an OnCastComplete frame an older script left in a save, which resumes into this call:
+; the run it continues counts from zero.
 Function RecastSameSlot(Actor akCaster, Spell akSpell, ObjectReference akTarget, Bool bDualCasting, Bool bUseMagicka, Bool bHealToFull)
     If !akCaster || !akSpell || !akTarget
         Return
@@ -269,14 +362,24 @@ Function RecastSameSlot(Actor akCaster, Spell akSpell, ObjectReference akTarget,
     _DispatchOneCast(akCaster, akSpell, akTarget, bDualCasting, bUseMagicka, bHealToFull, false)
 EndFunction
 
+ReferenceAlias Function _SlotOf(Actor akCaster)
+    If !akCaster
+        Return None
+    EndIf
+    If SpellCastCaster00 && SpellCastCaster00.GetActorRef() == akCaster
+        Return SpellCastCaster00
+    ElseIf SpellCastCaster01 && SpellCastCaster01.GetActorRef() == akCaster
+        Return SpellCastCaster01
+    ElseIf SpellCastCaster02 && SpellCastCaster02.GetActorRef() == akCaster
+        Return SpellCastCaster02
+    ElseIf SpellCastCaster03 && SpellCastCaster03.GetActorRef() == akCaster
+        Return SpellCastCaster03
+    EndIf
+    Return None
+EndFunction
+
 Bool Function _CasterHasSlot(Actor akCaster)
-    if !akCaster
-        return false
-    endif
-    return (SpellCastCaster00 && SpellCastCaster00.GetActorRef() == akCaster) || \
-           (SpellCastCaster01 && SpellCastCaster01.GetActorRef() == akCaster) || \
-           (SpellCastCaster02 && SpellCastCaster02.GetActorRef() == akCaster) || \
-           (SpellCastCaster03 && SpellCastCaster03.GetActorRef() == akCaster)
+    Return _SlotOf(akCaster) != None
 EndFunction
 
 ReferenceAlias Function FindFreeSlot()

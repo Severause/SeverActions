@@ -24,7 +24,7 @@ This guide covers the two systems players ask about most:
 
 | Installer option | Page | Ticked by default? | What you lose without it |
 |---|---|---|---|
-| **Enterprises Actions** | Action Modules | **No, tick it yourself** | Everything done by talking: hiring, stewards, raises, and every camp oath. You can still hire with **+ Assign**, but no camp can swear to you. |
+| **Enterprises Actions** | Action Modules | **No, tick it yourself** | Everything done by talking: hiring, stewards, raises, and every camp oath. You can still hire with **Hire someone**, but no camp can swear to you. |
 | Combat Actions | Action Modules | Yes | The outlaw's verdict when they question you at a camp. |
 | Basic Actions | Action Modules | Yes | NPCs handing you a property in conversation. |
 | Core Awareness Prompts | Prompt Modules | Yes | NPCs knowing they work for you, or that they are in a standoff. |
@@ -48,21 +48,20 @@ An NPC you hire becomes a **retainer** who runs a **venture** for you: a mine, a
 
 All of this lives on the **Enterprises** page of the menu.
 
-![The Enterprises Summary page](images/enterprises-summary.png)
-*Example with made-up data: the Summary page shows your income, your standing as an employer, and what needs your attention.*
+![The Enterprises Overview page](images/enterprises-summary.png)
+*Example with made-up data: the Overview shows what reaches you each week, what is waiting to be collected, your standing as an employer, and what needs your attention.*
 
 | Tab | What it is for |
 |---|---|
-| **Summary** | Income, payroll, renown, and anything that needs attention. |
-| **Cashbook** | Where your gold came from and where it went. |
-| **Holds** | The main screen. Hire, collect, and manage every retainer. |
-| **Camps** | Outlaw camps. Appears once the truce has met a camp. |
-| **Labor** | Who works for whom across Skyrim. NPCs pay each other here and you take no cut. |
+| **Overview** | What you earn each week, your standing, and anything that needs your answer. |
+| **People** | The main screen: every hold, retainer and sworn camp. Hire, collect and manage here. |
 | **Stories** | Each retainer's weekly journal, written by the AI. |
-| **Wares** | The goods your people produce. Appears once you have a retainer. |
-| **Debts** | Money owed either way. |
-| **Estate** | Your properties. |
-| **Commissions** | Crafting orders you have placed. |
+| **Property** | Each hold's buildings you own, the goods your people have stocked there, and who sells them. |
+| **Accounts** | Where your gold came from and went, money owed either way, and crafting orders you have placed. |
+
+Most tabs are a list with the picked entry beside it. The gold shown is **your share**: what is left for you after the split, the hold's tax, skimming and a steward's cut.
+
+Who works for whom across Skyrim is on **World & Travel → Labor**. NPCs pay each other there and you take no cut.
 
 ## How do I hire someone?
 
@@ -90,19 +89,19 @@ This needs **Enterprises Actions**.
 | **Weekly wage** | Leave blank for the standard wage. On Partnership and Tribute this box becomes **Your cut %**, and blank means the default share. |
 | **How the work goes** | Flavor for their weekly stories. It changes nothing else. |
 
-In VR, or with **Immersive Mode** on, there is no card. A clear agreement hires them on the spoken terms at the standard wage, and you can adjust it later with **Manage**.
+In VR, or with **Immersive Mode** on, there is no card. A clear agreement hires them on the spoken terms at the standard wage, and you can adjust it later with **Change terms**.
 
 ### From the menu
 
 This works without any conversation.
 
 1. Stand near the NPC. Your companions are always listed, and people nearby appear too.
-2. Open **Enterprises → Holds** and click **+ Assign**.
+2. Open **Enterprises → People** and click **Hire someone**.
 3. Tick one or more people. Everyone you tick gets the same terms.
 4. Choose the occupation, arrangement, pay and work location, then click **Hire**.
 
 ![The Assign a Retainer window](images/enterprises-assign.png)
-*Example with made-up data: + Assign lets you hire several people at once.*
+*Example with made-up data: Hire someone lets you hire several people at once.*
 
 You can also use **Actions → Followers → Assign Work**, which opens the hire card for whoever you pick. That is handy when the conversation is not going your way.
 
@@ -114,13 +113,13 @@ Base gold is a typical week at tier 1. Real weeks swing up and down with loyalty
 
 | Job | Base gold a week | Standard wage | Goods |
 |---|---:|---:|---|
-| Mercenary | 600 | 300 | Now and then |
-| Merchant | 500 | 250 | Now and then, and sells from the hold's shelves |
-| Fence | 450 | 225 | Now and then, and sells stolen goods. Illegal. |
-| Courtesan | 400 | 200 | Now and then, and sometimes pilfered valuables |
+| Mercenary | 600 | 300 | Side goods |
+| Merchant | 500 | 250 | Side goods, and sells from the hold's shelves |
+| Fence | 450 | 225 | Side goods, and sells stolen goods. Illegal. |
+| Courtesan | 400 | 200 | Side goods, and sometimes pilfered valuables |
 | Blacksmith | 400 | 200 | Some every week |
 | Alchemist | 350 | 175 | Some every week |
-| Guard | 350 | 175 | Now and then |
+| Guard | 350 | 175 | Side goods |
 | Custom | 350 | 175 | Name your own trade. No goods of its own. |
 | Miner | 300 | 150 | A big haul every week |
 | Brewer | 300 | 150 | Some every week |
@@ -128,6 +127,8 @@ Base gold is a typical week at tier 1. Real weeks swing up and down with loyalty
 | Hunter | 250 | 125 | A big haul every week |
 | Tanner | 250 | 125 | Some every week |
 | Farmer | 200 | 100 | A big haul every week |
+
+**Side goods** are off unless you turn on Settings → Enterprises → **Side Goods**. On, those trades bring some goods about one week in three, and a courtesan may lift something from a client.
 
 **Merchants and fences need stock.** Their income depends on what they sell, so empty shelves mean a poor week. See [Wares](#wares-selling-your-goods).
 
@@ -142,27 +143,29 @@ Base gold is a typical week at tier 1. Real weeks swing up and down with loyalty
 | **Enslaved** | Nothing | Nothing | Held and unpaid. They earn you nothing. |
 
 - **Sworn and Enslaved retainers produce nothing.** This is by design, not a bug.
-- You can set your share anywhere from 5% to 95%, on the hire card, in **+ Assign**, or later with **Manage**.
+- You can set your share anywhere from 5% to 95%, on the hire card, in **Hire someone**, or later with **Change terms**.
 - A partner starts pushing back once your share reaches 65%.
 
 ## How do I get paid?
 
 **Gold** stays with the retainer until you collect it.
 
-**Goods** go by themselves into their hold's wares chest, on the **Wares** tab. A fence's goods go into the hold's fence cache.
+**Goods** are what the trade makes: a miner's ore, a smith's arms, a hunter's pelts. A retainer's tier decides how fine they can be. They go by themselves into their hold's wares chest, on the **Property** tab. A fence's goods go into the hold's fence cache.
 
 To collect gold, do any of these:
 
-- Click **Collect all** at the top of **Holds**.
-- Click **Collect** on a retainer's row.
+- Click **Collect** on the **Overview** to take what every retainer and camp is holding. A steward's vault is collected on its hold's card.
+- On **People**, pick a hold, a camp or a retainer and click its **Collect**.
 - Ask them in person. The Actions page's **Collect Earnings** does the same.
 
   > "Hand over what you've earned since I last came by."
 
-![The Holds page](images/enterprises-holds.png)
-*Example with made-up data: the Holds page groups retainers by hold. **+ Assign** is highlighted at the top right, and clicking a row opens that retainer's details.*
+![The People page](images/enterprises-holds.png)
+*Example with made-up data: People lists retainers and camps by hold. Clicking a row shows its card beside the list, and clicking a hold's name shows the hold.*
 
-**Which hold a retainer belongs to** follows their workplace: it decides where Holds lists them, which steward collects from them and whose guards deal with their crimes. To put them in another hold, open their details and use **Change** on the **Hold** row. **Automatic** goes back to following the workplace.
+**Which hold a retainer belongs to** follows their workplace: it decides which hold People lists them under, which steward collects from them and whose guards deal with their crimes. To put them in another hold, pick them and use **Change** on the **Hold** row. **Automatic** goes back to following the workplace.
+
+**Guards and mercenaries fight for you.** When you, a companion, another of your retainers or the person they guard is attacked near them, they join in. They leave guards, arrests, brawls, duels and truces alone and stay out of a fight your side picked with someone who was no enemy. The **Fights** row on a retainer's card switches it for that person, whatever their trade, and **Hired Guards Fight** in Settings > Enterprises for all of them. They can be killed.
 
 **Wages come out of the week's earnings first.** Your own gold only covers a shortfall, and only the gold you are carrying counts. Keep some on you, or a slow week becomes unpaid wages.
 
@@ -176,7 +179,7 @@ To collect gold, do any of these:
 
 ## How do I keep retainers happy?
 
-Open a retainer's details from their row on **Holds**. Anything that needs an answer shows up here and on **Summary**.
+Pick a retainer on **People** to see their card. Anything that needs an answer shows up there and on the **Overview**.
 
 ![A retainer's details](images/enterprises-dossier.png)
 *Example with made-up data: this miner wants a raise, so the details offer Grant raise, Meet halfway and Refuse.*
@@ -185,13 +188,13 @@ Open a retainer's details from their row on **Holds**. Anything that needs an an
 |---|---|---|
 | **RAISE ASK** | They want better pay. | **Grant raise**, **Meet halfway** or **Refuse**, or settle it face to face. Refusing costs loyalty, and repeated refusals lead to skimming. |
 | **TERMS ASK** | A Tribute payer is balking. | **Ease terms**, **Meet in middle** or **Hold firm**. |
-| **OWED** | You could not cover their wage. | **Pay wages**, or **Pay all wages** at the top of Holds. |
+| **OWED** | You could not cover their wage. | **Pay wages**, or **Pay all wages** on the Overview. |
 | **SKIMMING** or **SKIM?** | They are pocketing part of your take, or you suspect it. | A raise stops it. If they have no ask open, agree better pay in person or use **Actions → Employment → Grant a Raise**. A visit may catch them and recover the gold. |
 | **WITHHOLDING** | A Tribute payer is holding back part of what they owe. | **Ease terms**. If they have no ask open, agree better terms in person or use **Actions → Employment → Grant a Raise**. |
 | **NOTICE** | They quit next week. | A raise, **Meet halfway** or a real talk withdraws it. Paying back wages alone may not. |
 | **DEFIANT** | A Tribute payer is keeping your whole cut. | Collect from them in person while they still hold gold or goods. The menu button will not work. If they hold nothing, ease their terms in person instead. |
 | **LOAN** | They want to borrow gold. | **Grant loan** or **Refuse**. They repay from their own take, not your cut. |
-| **DEFAULTED** | They missed 3 loan payments. | Repayments stop and they still owe you, but nobody collects it for you. **Forgive loan** in **Manage** clears it and buys loyalty. |
+| **DEFAULTED** | They missed 3 loan payments. | Repayments stop and they still owe you, but nobody collects it for you. **Forgive loan** in **Change terms** clears it and buys loyalty. |
 | **JAILED** | The guards have them. | **Bail**, which is free if they owe no bounty. |
 | **Expected** | You sent word that you are coming. | Go and talk. Skipping the meeting makes things worse. |
 
@@ -248,14 +251,14 @@ Anyone living there keeps their place. **Actions → Property → Transfer Owner
 
 ### 3. Claim it yourself
 
-1. Open **Enterprises → Estate**.
-2. Under **Claim a property**, type at least two letters of the building's name.
+1. Open **Enterprises → Property** and click **Claim a property**.
+2. Type at least two letters of the building's name.
 3. Click **Claim**.
 
 Claiming is free and nobody needs to agree. It suits roleplay, and houses the mod cannot detect. Tick **Show all interiors** if the building is not listed.
 
-![The Estate page](images/enterprises-estate.png)
-*Example with made-up data: your properties by hold, with the Claim a property search below.*
+![The Property page](images/enterprises-estate.png)
+*Example with made-up data: the holds you have something in, with the picked hold's buildings and goods beside them.*
 
 ### What does owning a property get me?
 
@@ -270,7 +273,7 @@ Claiming is free and nobody needs to agree. It suits roleplay, and houses the mo
 
 A **steward** is a retainer who gathers a hold's takings into one vault, so you make one stop instead of many.
 
-- **By menu:** on **Holds**, click **Appoint a steward…** in that hold's section. You can seat any healthy retainer in any hold.
+- **By menu:** on **People**, click the hold's name, then **Appoint a steward…** on its card. You can seat any healthy retainer in any hold.
 - **By talking:** offer the post to a retainer, who then stewards their own hold. Each hold has one steward, so nothing happens if the seat is taken.
 
 The steward keeps **15%** of everything they collect. Their pay is that cut, not a wage, and your merchants in that hold sell a little better. Click **Collect vault** to take the rest, or ask them in person.
@@ -292,7 +295,7 @@ Each hold's court taxes the weekly profit of each venture, after wages. The rate
 | 10,000 to 50,000 | 35% |
 | Above 50,000 | 45% |
 
-That works out to about 8% on a 250-gold week and 12% on a 1,000-gold week. Tax is taken at settlement and never comes back. Your retainers' wages are taxed too, but that comes out of their pay, not yours.
+That works out to about 8% on a 250-gold week and 12% on a 1,000-gold week. Tax is taken at settlement and never comes back. A retainer's card says how much came off your share last week, the Overview adds it up for everyone, and a hold's card in People shows what its court has taken in all. Your retainers' wages are taxed too, but that comes out of their pay, not yours.
 
 **Not taxed:** fence income and sworn camps.
 
@@ -300,20 +303,20 @@ That works out to about 8% on a 250-gold week and 12% on a 1,000-gold week. Tax 
 
 ## Wares: selling your goods
 
-Open **Wares** to see each hold's stock, or click **Manage wares →** on Holds.
+Open **Property** and pick a hold to see its stock.
 
-![The Wares tab](images/enterprises-wares.png)
-*Example with made-up data: each hold's shelves, its fence cache, and what sold last week.*
+![A hold's goods on the Property page](images/enterprises-wares.png)
+*Example with made-up data: a hold's shelves, its fence cache, and what sold last week.*
 
 - Goods your retainers produce land here without any help from you.
 - Merchants sell from the hold's shelves each week, and fences from its fence cache. You keep the margin.
-- Click **Manage stock** to take goods out or put your own in.
+- Take goods out or put your own in from the hold's stock list. The search box finds an item in it, and the bulk button asks first and leaves your favorites in your pack.
 - Stolen goods sell only through the fence cache.
-- A hold with no merchant or fence just stores its goods until one works there.
+- The hold's card lists who sells there. A hold with no merchant or fence just stores its goods until one works there.
 
 ## Renown: how many people can I employ?
 
-Your standing as an employer sets how many ventures you can run. It is on the **Summary** page.
+Your standing as an employer sets how many ventures you can run. It is on the **Overview**.
 
 | Standing | Renown needed | Ventures allowed | Also gives you |
 |---|---:|---:|---|
@@ -328,13 +331,13 @@ Your standing as an employer sets how many ventures you can run. It is on the **
 
 At the cap, hiring pauses. Nobody is fired. A sworn camp counts as **one** venture however many people live there.
 
-When someone writes asking for work, they appear on **Summary**. Find them and hire them as usual before their time runs out.
+When someone writes asking for work, they appear on the **Overview**. Find them and hire them as usual before their time runs out.
 
 ## Other things you may notice
 
 **Imperial officers at the Blue Palace.** Once you have run a business and carry more than 10,000 gold, General Cassius Vero and two Legates take up residence at the Blue Palace in Solitude, and twelve Imperial soldiers begin patrolling five cities. In this version they stay at their posts and do not come to collect anything. To remove them, turn off **Imperial Levy** under Settings → Enterprises. They leave within seconds.
 
-**Letters.** Couriers may bring you letters from retainers about raises and grievances.
+**Letters.** Couriers may bring you letters from retainers about raises and grievances. A letter asking for a raise comes at most once every 14 days from everyone together (**Raise Letters**, 0 for none); the rest ask you face to face.
 
 **Weekly stories.** Each one is an AI call. Set how many under Settings → Background AI → **Weekly Retainer Stories**, or use **Mute** on a retainer, hold or camp. Gold and goods settle either way.
 
@@ -461,22 +464,21 @@ The fight goes out of a camp when its chief dies. The survivors stand down, whic
 2. Each yes counts once, and you will see a tally such as **Agreed - camp votes so far: 1/3**.
 3. When enough have agreed, you will see **What is left of the camp answers to you**.
 
-Camps with nobody in charge are listed as **Leaderless** on the Camps tab.
+Camps with nobody in charge are listed as **Leaderless** under **Other camps** on the People tab.
 
 ## Running a sworn camp
 
-Open **Enterprises → Camps**. Your sworn camps come first, with the camps you know about below them.
+Open **Enterprises → People** and pick the camp, listed under its hold. Camps you only know about are under **Other camps** at the end of the list.
 
-![The Camps tab](images/enterprises-camps.png)
-*Example with made-up data: a sworn camp's card, then the other camps you have met.*
+![A sworn camp's card](images/enterprises-camps.png)
+*Example with made-up data: a sworn camp's card on the People page.*
 
 | Button | What it does |
 |---|---|
 | **Collect** | Takes everything the camp has earned. In a hold with a steward, the gold goes to the steward's vault instead. |
 | **⚑ Muster** | Calls the camp to fight beside you. Those nearby join when you close the menu, and the rest travel to you. Members too far away to reach join when you next pass their camp. |
 | **Send home** | Sends the war band back to camp. |
-| **☆ chief** | Appoints a new chief. This shows when you point at a member's row. |
-| **+ lieutenant** | Names a successor who steps up if the chief dies. |
+| **Chief and lieutenants** | Appoints a new chief (**☆ chief**), or names a successor who steps up if the chief dies (**+ lieutenant**). |
 | **Rename crew** | Changes what the crew is called. Their terms and earnings stay the same. |
 | **Give terms to newcomers** | Puts new arrivals on the books now. This also happens by itself. |
 | **Mute work stories** | Stops the camp's weekly stories. Gold still settles. |
@@ -491,7 +493,7 @@ You can also ask the chief in person to muster the camp or send it home.
 - It pays no hold tax.
 - It stops respawning strangers, thanks to **Freeze Respawn On Takeover**.
 - It stays at peace with you even if you later turn the truce off.
-- Members also appear on **Holds**, under the camp's hold. Click a member's row to go there.
+- Click a member on the camp's card to see their own card.
 
 **Keeping the peace:**
 
@@ -514,7 +516,7 @@ You can also ask the chief in person to muster the camp or send it home.
 - Is the place on the **Left Alone** list? Nobody there is calmed.
 - Raised thralls, summons, and modded enemies outside the game's outlaw groups are not covered.
 
-**There is no Camps tab.** It appears once the truce has met a camp, so turn the truce on and go near one. Places that count are bandit camps, forts, warlock lairs, Forsworn camps and vampire lairs. A barrow never counts as a camp.
+**A camp isn't listed.** It appears once the truce has met it, so turn the truce on and go near one. Places that count are bandit camps, forts, warlock lairs, Forsworn camps and vampire lairs. A barrow never counts as a camp.
 
 **The camp won't swear to me.**
 - Is **Enterprises Actions** installed, and **Camp Takeover** on?
@@ -526,10 +528,10 @@ You can also ask the chief in person to muster the camp or send it home.
 
 ## Enterprises
 
-**I can't hire by talking.** Check that **Enterprises Actions** is installed, or use **+ Assign**, which needs no conversation.
+**I can't hire by talking.** Check that **Enterprises Actions** is installed, or use **Hire someone**, which needs no conversation.
 
 **The hire card never appeared.**
-- Look on **Holds**, because they may already be hired. When the card can't open, the hire goes through directly on the agreed terms.
+- Look on **People**, because they may already be hired. When the card can't open, the hire goes through directly on the agreed terms.
 - In VR or Immersive Mode there is no card.
 - They may already be your retainer, or you may be in combat.
 - Someone who turned hostile can't be rehired until they cool off, which can take up to 30 days. Ordinary deserters can be rehired at once.
@@ -538,17 +540,17 @@ You can also ask the chief in person to muster the camp or send it home.
 **A retainer earns nothing.**
 - **Sworn** and **Enslaved** retainers never produce. This is by design.
 - The first settlement comes 7 in-game days after hiring.
-- Look for a **Working without terms** section on Holds. Those people were posted to a workplace but never given a job. Click **Give them a job**.
+- Look for **Working without terms** on People. Those people were posted to a workplace but never given a job. Click **Give them a job**.
 - Jailed retainers and captives do not work.
 - A merchant or fence with empty shelves has a poor week.
 
-**Where are my goods?** On the **Wares** tab, in the hold's chest. They go there by themselves.
+**Where are my goods?** On the **Property** tab, in the hold's chest. They go there by themselves.
 
 **The Collect button does nothing.** A defiant retainer must be collected from in person.
 
 **My wages went unpaid, but I'm rich.** Only gold you are carrying counts, not gold in a chest.
 
-**My house isn't on the Estate tab.** Hjerim and houses from other mods aren't detected, so claim them under **Claim a property**. For the others, you need the house key or land charter on you.
+**My house isn't on the Property tab.** Hjerim and houses from other mods aren't detected, so claim them under **Claim a property**. For the others, you need the house key or land charter on you.
 
 **"*Name* doesn't own *place*."** They have no right to give it away. Try its owner, someone from the household or guild that owns it, or the Jarl of that hold. A steward or housecarl can't do it on the Jarl's behalf.
 
@@ -580,11 +582,13 @@ You can also ask the chief in person to muster the camp or send it home.
 | Setting | Default |
 |---|---|
 | Venture Output | 100% |
+| Side Goods | Off |
 | Imperial Levy | On |
 | Hold Taxes | On |
 | Tax Scale | 100% |
 | Steward Visit Frequency | About every 3.5 days |
 | Retainer Raise Requests | On |
+| Raise Letters | At most one every 14 days |
 | Retainer Loan Requests | On |
 | Retainer Grudges | On |
 | Retainer Temperament Consequences | On |

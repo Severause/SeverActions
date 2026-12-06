@@ -503,6 +503,15 @@ Float Function Kernel_RealTime() Global Native
  no frame (Utility.GetCurrentRealTime does). Never compare it with a value from
  another session or with GetCurrentRealTime.}
 
+Function Kernel_TimeBegin(String asOp, Form akWho) Global Native
+{Starts timing an order (asOp, e.g. "recruit") for akWho and logs that it started. Costs no frame.}
+
+Function Kernel_TimeMark(String asOp, Form akWho, String asStep) Global Native
+{Records the milliseconds since the last mark (or Begin) under asStep. Costs no frame.}
+
+Function Kernel_TimeEnd(String asOp, Form akWho) Global Native
+{Logs the order's total milliseconds and every step's. Costs no frame.}
+
 ; --- Module registry (plan 6.2, M-R) ---------------------------------------
 ; Which modules this install carries, from the FOMOD's marker files
 ; (SKSE/Plugins/SeverActions/InstallMode.<mode>.json and Modules/<id>.json),
@@ -651,7 +660,7 @@ String[] Function Settings_MirrorRows() Global Native
 ; Per-hold trade stock: 9 depot chests + 9 fence caches in the never-loaded
 ; SeverActionsDepotCell; merchants and fences restock and sell real items from
 ; them at the weekly settle. NEVER Activate() a chest: the container menu CTDs
-; against that cell (see StockDepots.h). Player access is the Wares panel.
+; against that cell (see StockDepots.h). Player access is the Property pane.
 ; Index 0-8 is the frozen hold order (Whiterun, Eastmarch, Haafingar, Rift,
 ; Reach, Hjaalmarch, Pale, Winterhold, Falkreath). Stolen goods sell only
 ; through the fence cache. No Papyrus caller today.
@@ -837,6 +846,9 @@ String Function ItemList_Shortfall(Actor akSeller, String asPlan) Global Native
 Int Function ItemList_HandOver(Actor akOwner, Actor akTo, Form akItem, Int aiCount, Bool abShopStock) Global Native
 {Moves up to aiCount of akItem from akOwner (and, with abShopStock, their merchant chest) to akTo in one
  step and returns how many moved; the player's plain copies go before any they enchanted or renamed.}
+String Function ItemList_Drop(Actor akActor, String asList, Int aiDefaultCount) Global Native
+{Drops at akActor's feet what asList names (items by name, and the words weapons, shield and armor; ItemDrop.h)
+ and answers JSON: "dropped" (what landed, in English), "count", "missing" (what was not there or was kept).}
 Bool Function Magelight_OpenTradePromptBasket(Actor akCounterparty, Int aiGold, String asCounterpartyName, String asPlan, Bool abPlayerBuys, Int aiTimeoutMs) Global Native
 {Magelight_OpenTradePrompt for an ItemList plan: one line for the buyer alone is the plain card, anything else
  lists every line with its recipient and the one total. False when the card cannot open (the caller falls back).}
@@ -969,6 +981,23 @@ Bool Function Native_IsNFFManaged(Actor akActor) Global Native
  NFF stamps the vanilla CurrentFollowerFaction our own follower tests read.
  Always false without NFF.}
 
+Int[] Function Follower_DialogueFollowerAliasIds(Actor akActor) Global Native
+{The alias IDs (Quest.GetAlias) the actor fills in the vanilla DialogueFollower quest
+ (0x0750BA), running or not; empty when none.}
+
+Int Function Follower_RepairCurrentFollowerFaction(Actor akExclude) Global Native
+{Puts CurrentFollowerFaction (rank 0) back on every living roster follower but akExclude
+ who lacks it, and returns how many it repaired.}
+
+Int Function Follower_RecruitTrack(Actor akActor, Faction akSAFaction, Float afGameTimeSec) Global Native
+{A recruit's own bookkeeping in one call: marks the roster row a follower, stamps the interaction
+ time, adds akSAFaction and the bard-audience exclusion. Returns 1 on their first recruit.}
+
+Bool Function Follower_RecruitAI(Actor akActor) Global Native
+{SeverActions mode's recruit AI in one call: Confidence 3, Aggression 1, Assistance 2 where lower
+ (not for the coward style), CurrentFollowerFaction rank 0, DismissedFollowerFaction off. True for
+ a coward, whose values it left alone. Take the dismiss's undo snapshot (Aggression, Confidence) first.}
+
 Bool Function Native_WasEverFollower(Actor akActor) Global Native
 {True iff the actor is or ever was a registered companion (roster flag or the
  sticky FLWD everFollower bit). False for rows made only by travel, forced
@@ -1049,7 +1078,23 @@ Actor[] Function Sched_GetSceneSuspendMismatched() Global Native
  always be undone.}
 
 ; The schedule's other natives, not filters: Sched_HoldYield, Sched_GetAssignedRows and Sched_GetHomedRoster
-; (ScheduleTickFilter.h), Sched_NoteHold (HomeSandboxVerifier.h).
+; (ScheduleTickFilter.h), Sched_NoteHold (HomeSandboxVerifier.h), the home anchor natives (PackageManager.cpp).
+
+Int Function Sched_EnsureHomeAnchor(Actor akActor, ObjectReference akSavedMarker) Global Native
+{The schedule's home anchor check: links akActor under SeverActions_HomeAnchorKW to akSavedMarker (may be None), else
+ to her tracked marker, over any other link; with neither, a link that is no home marker is cleared. 0 in place (or no
+ keyword on this ESP), 1 re-linked, -1 no usable marker or refused; 2 and -2 as 0 and -1 with akSavedMarker lost.}
+
+Bool Function Sched_HomeMarkerLost(Actor akActor, ObjectReference akSavedMarker) Global Native
+{Whether akSavedMarker can no longer be akActor's home marker: deleted, not a placed XMarker, or held by another
+ NPC's row. False for None, with no keyword on this ESP, and on an older DLL.}
+
+ObjectReference Function Sched_GetHomeAnchor(Actor akActor) Global Native
+{The home marker akActor's tracked link names, None when there is none or it is not usable (also on an older DLL).}
+
+Int Function LinkedRef_Probe(Actor akActor, ObjectReference akTarget, Keyword akKeyword) Global Native
+{akActor's link under akKeyword, judged by address so a script is never handed its target: 1 none, 2 akTarget,
+ 0 another target (also on an older DLL).}
 
 Int Function Sched_HoldYield(Actor akActor) Global Native
 {Which other hold the schedule gives way to: 0 none, 1 crafting (CrafterAlias 3 or CrafterApproachAlias 6 of quest
@@ -1117,6 +1162,9 @@ Bool Function Magelight_IsDebtPromptAvailable() Global Native
 ; now (the setting is off, or VR immersive mode), 1 = asked (SeverActions_TagAlongChoice follows: strArg
 ; accept|deny|denySilent, sender = the NPC), 2 = could not ask (no card can open now): no follow.
 Int Function Magelight_OpenTagAlongPrompt(Actor akNpc, Int aiTimeoutMs) Global Native
+; Whether the player's trespass woke the actor or they noticed it (TrespassMonitor): SeverActions_Arrest holds them on
+; the player with its own package override until the trespass ends. Still true for 10 s after it ends. False on an older DLL.
+Bool Function Trespass_HoldsUp(Actor akActor) Global Native
 
 ; ── Bio Blocks: MCM apply / faction-rule surface (for VR) ───────────────────
 ; SeverActions' own MCM natives, not a public API: they may change in any release.
@@ -1213,6 +1261,9 @@ Int Function Spell_GetTier(Spell akSpell) Global Native
 String Function Spell_GetSchool(Spell akSpell) Global Native
 ; True for a power, an ability or a disease: never taught or learned.
 Bool Function Spell_IsUnteachable(Spell akSpell) Global Native
+; True when the spell can do nothing cast at a dead actor (SpellFactsCore::NothingForTheDead): CastSpell
+; refuses it on a corpse. An older DLL reads False, so nothing is refused.
+Bool Function Spell_NothingForTheDead(Spell akSpell) Global Native
 
 ; The learning rule (SpellLearnCore). Reach: 0 within the learner's skill, 1 a
 ; stretch (up to 25 below the requirement), 2 far beyond them (they may still
@@ -1263,6 +1314,15 @@ Function Spell_NoteLearning(Actor akLearner, Actor akTeacher, Spell akSpell, Boo
 ; NPC's outfit, and bit 4 is never put on.
 Int Function Native_Outfit_PieceGuard(Form akItem) Global Native
 
+; May the actor's sleep outfit (preset presetName) come off for the gear they
+; wore before bed: its preset index + 1, 0 = leave them alone. A yes is spent by
+; Native_Outfit_WearOwnGear.
+Int Function Native_Outfit_BeginOwnGear(Actor akActor, String presetName) Global Native
+
+; Put back on the pieces the actor wore before bed and forget them; call it once
+; the sleep outfit is off. How many are on (0 when none are remembered).
+Int Function Native_Outfit_WearOwnGear(Actor akActor) Global Native
+
 ; Hand an actor with an active slot preset to the outfit reconciler (the
 ; outfitReconciler setting): it looks at them at once and re-applies the preset
 ; where needed. False for an actor with no slot preset (a legacy lock keeps its
@@ -1299,6 +1359,13 @@ Function SituationMonitor_ResetActorSituation(Actor akActor) Global Native
 ; A wait took akActor over from the safe-interior relax: the monitor keeps the
 ; visit's claim but yields it, so neither its exit nor a rescue moves them.
 Function SituationMonitor_YieldSafeInterior(Actor akActor) Global Native
+
+; The followers load pass (FollowerManager.RunDeferredMaintenance) reads this session's token
+; as it begins and reports with it once every saved safe-interior relax is ended and the follow
+; state re-set. Until that report, or 60 s into the session, the monitor starts no relax; a
+; report with another session's token (a pass a save suspended) is ignored.
+Int Function SituationMonitor_LoadPassToken() Global Native
+Function SituationMonitor_NoteLoadPassDone(Int aiToken) Global Native
 
 ; Owned suspend for a long outfit op (BuildPreset, ApplyPresetBySlot,
 ; ClearPreset): the Native_Outfit_SuspendLock watchdog (5 min), plus an owner.
@@ -1419,7 +1486,8 @@ Int Function RemovePlainCopies(Actor akActor, Form akItem, Int aiCount, ObjectRe
  once it has left them.}
 
 String Function GetCustomItemName(Actor akActor, Form akItem) Global Native
-{The name the player gave their copy of akItem at an enchanting table, or "".
+{The name akActor's copy of akItem carries of its own, or "": the one the player gave it at an enchanting
+ table, or a quest-made copy's name once the game has worked it out (FindBookInInventory makes it).
  Callers fall back to the base form's name.}
 
 ; ── Hearth's base (the persistent command camp) on the Survival page ──────
@@ -1678,6 +1746,13 @@ Bool Function Follower_HasUndo(Actor akActor, Int aiField) Global Native
 Float Function Follower_GetUndo(Actor akActor, Int aiField) Global Native
 Function Follower_ClearUndo(Actor akActor, Int aiField) Global Native
 
+; A dismissed companion who attacks neutrals on sight (an outlaw's Very Aggressive): caps the aggression at Aggressive
+; and takes their outlaw factions off ('KPCE', KeptPeace.h). Call after the dismissal restored their own aggression.
+; True when it capped or stripped them.
+Bool Function KeptPeace_Keep(Actor akActor) Global Native
+; Gives back what KeptPeace_Keep changed (they turned on the player's side). False when nothing was kept.
+Bool Function KeptPeace_End(Actor akActor) Global Native
+
 ; Off-screen life's story subjects (OffScreenLifeDataStore, 'OSLD' v7): NPCs whose days off-screen life writes without a
 ; home, so SA never seats, moves or packages them.
 Actor[] Function OffScreen_StorySubjects() Global Native
@@ -1713,6 +1788,10 @@ String Function Magelight_SelectedDiaryPart(Int part) Global Native
 String Function Letter_PackText(String asText, Bool abOneLine = False) Global Native
 {asText with each line break as a mark Letter_DeliverToCourier turns back (a space when abOneLine, for a title) and
  each tab as a space. Packing a packed text changes nothing.}
+
+Bool Function Letter_DropIfMoot(Actor akSender, String asReason) Global Native
+{True when a waiting letter is no longer worth carrying: a raise letter whose ask is settled or is an
+ earlier one, or any with raise letters turned off. The sender then no longer counts on it having been sent.}
 
 ; SunHelm Survival swaps a waterskin only for a drink it sees: after a RemoveItem of one, the next emptier skin goes
 ; to whoever the larder took it from, else to akDrinker. Anything else, or SunHelm absent: nothing.

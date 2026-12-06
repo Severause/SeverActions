@@ -3,8 +3,8 @@ Scriptname SeverActions_Mod_Followers extends SeverActions_ModuleBase
  its idempotent OnModuleLoad stages on every load (DR20); they forward to the module's host
  scripts, which register their own events (DR16). Homes live in FollowerManager.
  ServiceBool services (False without this module; see ServiceBool): "jailStrip", "leaveSchedule",
- "rerecruit", "sandbox", "stopSandbox", "dismiss", "leaveToAttack", "assignHome", "clearHome",
- "purge" take akA as the actor;
+ "rerecruit", "sandbox", "stopSandbox", "dismiss", "leaveToAttack", "custodyHold", "custodyRelease",
+ "tripHold", "tripRelease", "assignHome", "clearHome", "purge" take akA as the actor;
  "resetAll" and "schedPoolExhausted" take none. The MCM calls them synchronously, since its
  page redraws from the result (DR13).}
 
@@ -87,6 +87,8 @@ Bool Function ServiceBool(String asSvc, Form akA, Form akB, String asArg, Float 
      companion; False when akA was not on the roster.
      "custodyHold" / "custodyRelease" (Arrest, ArrestPlayer's parley): CustodyHold / CustodyRelease(akA) - the guards take
      a rostered follower, or let them go; False when akA is not on the roster.
+     "tripHold" / "tripRelease" (TravelCore): TripHold / TripRelease(akA) - a journey parks a follower NFF has
+     seated in NFF's wait, and hands them back; False when NFF does not seat akA (tripHold: or it already waits).
      "assignHome": AssignHome(akA, asArg), asArg the location name; False when it is "".
      "clearHome": ClearHome(akA). "purge": ForceRemoveFollower(akA), the MCM's Force Remove.
      "resetAll" (no actor): UnregisterFollower(x, false) for every follower - the ordinary
@@ -116,7 +118,7 @@ Bool Function ServiceBool(String asSvc, Form akA, Form akB, String asArg, Float 
         EndIf
         Return True
     EndIf
-    If asSvc != "jailStrip" && asSvc != "leaveSchedule" && asSvc != "rerecruit" && asSvc != "sandbox" && asSvc != "stopSandbox" && asSvc != "dismiss" && asSvc != "leaveToAttack" && asSvc != "custodyHold" && asSvc != "custodyRelease" && asSvc != "assignHome" && asSvc != "clearHome" && asSvc != "purge"
+    If asSvc != "jailStrip" && asSvc != "leaveSchedule" && asSvc != "rerecruit" && asSvc != "sandbox" && asSvc != "stopSandbox" && asSvc != "dismiss" && asSvc != "leaveToAttack" && asSvc != "custodyHold" && asSvc != "custodyRelease" && asSvc != "tripHold" && asSvc != "tripRelease" && asSvc != "assignHome" && asSvc != "clearHome" && asSvc != "purge"
         Return Parent.ServiceBool(asSvc, akA, akB, asArg, afArg)
     EndIf
     Actor a = akA as Actor
@@ -158,6 +160,10 @@ Bool Function ServiceBool(String asSvc, Form akA, Form akB, String asArg, Float 
         Return fm.CustodyHold(a)
     ElseIf asSvc == "custodyRelease"
         Return fm.CustodyRelease(a)
+    ElseIf asSvc == "tripHold"
+        Return fm.TripHold(a)
+    ElseIf asSvc == "tripRelease"
+        Return fm.TripRelease(a)
     ElseIf asSvc == "assignHome"
         If asArg == ""
             Return False

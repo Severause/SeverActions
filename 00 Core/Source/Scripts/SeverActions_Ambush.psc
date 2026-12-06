@@ -13,6 +13,11 @@ Scriptname SeverActions_Ambush extends Quest
 
 ; Records resolve by FormID (DR2): the script is attached with no VMAD properties.
 Int Property FID_TRAVEL_TARGET_KW = 0x076F5F AutoReadOnly   ; SeverTravelKeyword (Travel.TravelTargetKeyword's fill)
+Int Property FID_HOLD_PACKAGE = 0x000008 AutoReadOnly
+{The standoff hold: SeverActions.esp's own follow package (target the player, no conditions).}
+String Property PKG_OWNER = "SeverActions" AutoReadOnly   ; SeverActions_Follow.PKG_OWNER
+String Property HOLD_ROW = "SeverActions_AmbushHold" AutoReadOnly
+{The hold's row in SkyrimNet's Package Manager: listed, so SkyrimNet shows it and never runs it.}
 
 ; Copies of SeverActions_Travel's runtime values (DR18)
 Int Property SPEED_JOG = 1 AutoReadOnly
@@ -39,6 +44,11 @@ Actor AmbushLeader
 Float LeaderOrigAggression = 0.0
 Float LeaderOrigConfidence = 0.0
 Bool LeaderFighting = False
+Int HoldReapplyTraces = 0   ; re-applied holds logged this standoff (the log is capped)
+; True from the standoff's opening until a teardown starts. Every teardown clears it BEFORE it
+; strips a thug, and _HoldOnPlayer reads it after its last call: the script lock is released
+; across each call, so the tick's re-apply can otherwise land behind the strip.
+Bool StandoffHolds = False
 
 Event OnInit()
     ; No setup here (DR20): a script re-added to a save that once held it gets no OnInit (F35).
@@ -70,8 +80,10 @@ Function _AbandonStandoffOnLoad()
      and despawn the thugs. R23: no global thug clear; only the lead's persuasion window ends.
      A kidnap search party may come again, and so may a grudge's blades, after the usual delay.}
     If !AmbushActive && !AmbushApproaching
+        _ReleaseStrayHolds()
         Return
     EndIf
+    StandoffHolds = False
     ; 3 = held, 4 = the search flag (SeverActions_Kidnap.KIDNAP_FLAG_SEARCH).
     If AmbushDeserter != None && SeverActionsNativeExt.Native_Kidnap_GetPhase(AmbushDeserter) == 3
         SeverActionsNativeExt.Native_Kidnap_SetFlag(AmbushDeserter, 4, false)
@@ -384,6 +396,8 @@ Function BeginAmbushStandoff()
     EndIf
     AmbushApproaching = False
     AmbushActive = True
+    StandoffHolds = True
+    HoldReapplyTraces = 0
     ; A hired blade speaks and carries the letter (it names the leader as the one who paid);
     ; the leader leads only when no blade stands.
     If AmbushLead == None || AmbushLead == AmbushLeader
@@ -404,16 +418,15 @@ Function BeginAmbushStandoff()
             ; Also forced here and re-asserted each tick (ReassertThugStance).
             t.DrawWeapon()
             t.SetAlert(true)
-            ; Hold on the player with SkyrimNet's FollowPlayer (the SA follow action's
-            ; mechanism): an ESP GuardFollowPlayer AddPackageOverride did not stick on
-            ; these actors. Drop the approach jog and its linked ref first.
+            ; Drop the approach jog and its linked ref before the hold goes on.
             If jog != None
                 ActorUtil.RemovePackageOverride(t, jog)
             EndIf
             SeverActionsNative.LinkedRef_Clear(t, _TravelKW())
-            SkyrimNetApi.RegisterPackage(t, "FollowPlayer", _HoldPriority(t), 0, true)
-            t.EvaluatePackage()
-            SeverActionsNativeExt2.Venture_RegisterAmbushThug(t)        ; gates the standoff actions
+            ; Registered before the hold: gates the standoff actions, and keeps Follow from taking
+            ; over a SkyrimNet FollowPlayer that lands on a thug meanwhile.
+            SeverActionsNativeExt2.Venture_RegisterAmbushThug(t)
+            _HoldOnPlayer(t)
             ; Hold/parley bias. The directive is a lasting memory written as a hired blade, so
             ; never on the leader, who outlives the standoff.
             If t != AmbushLeader
@@ -434,8 +447,8 @@ Function BeginAmbushStandoff()
         AmbushLetterBody = ""
     EndIf
 
-    ; No TalkToPlayer for the lead: a second SkyrimNet package on top of FollowPlayer
-    ; causes the dual-package AI flicker (see SeverActions_Follow). DirectNarration needs none.
+    ; No TalkToPlayer for the lead: a SkyrimNet package beside the hold causes the
+    ; dual-package AI flicker (see SeverActions_Follow). DirectNarration needs none.
     ; The taunt names the leader in the third person: a blade's line only.
     String taunt = SeverActionsNativeExt2.Venture_AmbushTaunt(AmbushDeserter)
     If taunt != "" && AmbushLead != None && AmbushLead != AmbushLeader
@@ -454,6 +467,76 @@ Int Function _HoldPriority(Actor t)
         Return 120
     EndIf
     Return 100
+EndFunction
+
+Package Function _HoldPackage()
+    Return Game.GetFormFromFile(FID_HOLD_PACKAGE, "SeverActions.esp") as Package
+EndFunction
+
+Function _HoldOnPlayer(Actor t)
+    {Puts the standoff hold on a thug: the hold package as an override at _HoldPriority, listed
+     in SkyrimNet's Package Manager where its package API allows. Never SkyrimNet's FollowPlayer:
+     its follow actions (stop accompanying, wait here) are offered on any actor holding that
+     name. Idempotent.}
+    Package hold = _HoldPackage()
+    If t == None || hold == None
+        Return
+    EndIf
+    ; Flag 1 skips the package's conditions, as for the approach jog.
+    ActorUtil.AddPackageOverride(t, hold, _HoldPriority(t), 1)
+    If SeverActionsNativeExt2.Kernel_SkyrimNetPackageApi() >= 1
+        ; Locked (only _ReleaseHold ends it) and not persistent: a standoff is abandoned on load.
+        SkyrimNetApi.ListPackage(t, HOLD_ROW, PKG_OWNER, "Ambush standoff (ends with the standoff)", false, false)
+    EndIf
+    t.EvaluatePackage()
+    ; A teardown may have stripped this thug while a call above ran (see StandoffHolds): a hold
+    ; put on behind it would stay, saved and locked. Nothing may follow this test.
+    If !StandoffHolds
+        _ReleaseHold(t)
+        t.EvaluatePackage()
+    EndIf
+EndFunction
+
+Bool Function _ReleaseHold(Actor t)
+    {Takes the standoff hold and its Package Manager row off; True when the override was on.
+     Safe when neither is on.}
+    If t == None
+        Return False
+    EndIf
+    Bool wasOn = False
+    Package hold = _HoldPackage()
+    If hold != None
+        wasOn = ActorUtil.RemovePackageOverride(t, hold)
+    EndIf
+    If SeverActionsNativeExt2.Kernel_SkyrimNetPackageApi() >= 1
+        SkyrimNetApi.UnregisterPackageEx(t, HOLD_ROW, PKG_OWNER)
+    EndIf
+    Return wasOn
+EndFunction
+
+Function _ReleaseStrayHolds()
+    {Load with no standoff live: takes the hold off everyone this script still names (the last
+     standoff's thugs and leader, the thugs walking off), so a hold a teardown left behind does
+     not outlive a load. Idempotent.}
+    If AmbushThugs   ; not `!= None` (see _AbandonStandoffOnLoad)
+        Int i = 0
+        While i < AmbushThugs.Length
+            _ReleaseStrayHold(AmbushThugs[i])
+            i += 1
+        EndWhile
+    EndIf
+    Int j = StorageUtil.FormListCount(self, "SeverTravel_DepartingThugs") - 1
+    While j >= 0
+        _ReleaseStrayHold(StorageUtil.FormListGet(self, "SeverTravel_DepartingThugs", j) as Actor)
+        j -= 1
+    EndWhile
+EndFunction
+
+Function _ReleaseStrayHold(Actor t)
+    If t != None && _ReleaseHold(t)
+        t.EvaluatePackage()
+        Debug.Trace("[SeverActions_Ambush] Load: released a standoff hold left on " + t.GetDisplayName())
+    EndIf
 EndFunction
 
 Actor Function _NearestBlade(Actor player)
@@ -486,8 +569,9 @@ Faction Function GetHiredBladeFaction()
 EndFunction
 
 Function StripThugPackages(Actor t)
-    {Clears the approach jog, its travel linked ref and the SkyrimNet packages, so a
-     resolve starts from a clean AI slate.}
+    {Clears the approach jog, its travel linked ref, the standoff hold and the SkyrimNet
+     packages, so a resolve starts from a clean AI slate. The FollowPlayer removal covers a
+     standoff an older build held on that name and SkyrimNet's own follow landing on a thug.}
     If t == None
         Return
     EndIf
@@ -496,6 +580,7 @@ Function StripThugPackages(Actor t)
         ActorUtil.RemovePackageOverride(t, jog)
     EndIf
     SeverActionsNative.LinkedRef_Clear(t, _TravelKW())
+    _ReleaseHold(t)
     SkyrimNetApi.UnregisterPackage(t, "TalkToPlayer")
     SkyrimNetApi.UnregisterPackage(t, "FollowPlayer")
 EndFunction
@@ -507,6 +592,7 @@ Function ThugStandDown_Execute(Actor akActor)
     If !AmbushActive
         Return
     EndIf
+    StandoffHolds = False
     MarkKidnapSteelSpent()
     Actor player = Game.GetPlayer()
     SeverActionsNativeExt2.Native_Persuasion_EndFor(AmbushLead)
@@ -562,6 +648,8 @@ Function ThugStandDown_Execute(Actor akActor)
             EndIf
             StorageUtil.FormListAdd(self, "SeverTravel_DepartingThugs", t, false)
             t.EvaluatePackage()
+        ElseIf t
+            _ReleaseHold(t)   ; fell during the standoff
         EndIf
         i += 1
     EndWhile
@@ -654,6 +742,7 @@ EndEvent
 Function ResolveAmbushCombat()
     {Standoff to fight: strip the packages, rejoin BanditFaction, go aggressive and
      engage. The bodies stay to be looted (the lead carries the letter).}
+    StandoffHolds = False
     MarkKidnapSteelSpent()
     Actor player = Game.GetPlayer()
     Faction banditFaction = GetBanditFaction()
@@ -678,6 +767,8 @@ Function ResolveAmbushCombat()
             t.SetActorValue("Aggression", 2)
             t.SetAlert(true)
             t.StartCombat(player)
+        ElseIf t
+            _ReleaseHold(t)   ; fell during the standoff
         EndIf
         i += 1
     EndWhile
@@ -723,6 +814,7 @@ Function ResetAmbushBookkeeping()
     {Resets the flags and the standoff-action eligibility WITHOUT touching packages (the
      stand-down relies on its walk-off package surviving).}
     SeverActionsNativeExt2.Venture_ClearAmbushThugs()
+    StandoffHolds = False
     AmbushActive = False
     AmbushApproaching = False
     ; The lead's persuasion window goes with the lead (a new ambush can reset mid-standoff).
@@ -735,6 +827,7 @@ EndFunction
 
 Function ClearAmbushState()
     {Full teardown: strip packages, leave the hired-blade faction, reset bookkeeping.}
+    StandoffHolds = False
     Faction bladeFaction = GetHiredBladeFaction()
     If AmbushThugs   ; not `!= None` (see _AbandonStandoffOnLoad)
         Int i = 0
@@ -754,8 +847,9 @@ Function ClearAmbushState()
 EndFunction
 
 Function ReassertThugStance()
-    {Keeps every live thug weapon-out, alert and on FollowPlayer (re-registered if
-     SkyrimNet dropped it) for the whole standoff.}
+    {Keeps every live thug weapon-out, alert and on the standoff hold (put on again when
+     another package runs instead) for the whole standoff.}
+    Package hold = _HoldPackage()
     Int i = 0
     While i < AmbushThugs.Length
         Actor t = AmbushThugs[i]
@@ -764,9 +858,13 @@ Function ReassertThugStance()
                 t.SetAlert(true)
                 t.DrawWeapon()
             EndIf
-            If !SkyrimNetApi.HasPackage(t, "FollowPlayer")
-                SkyrimNetApi.RegisterPackage(t, "FollowPlayer", _HoldPriority(t), 0, true)
-                t.EvaluatePackage()
+            Package running = t.GetCurrentPackage()
+            If hold != None && StandoffHolds && running != hold
+                _HoldOnPlayer(t)
+                If HoldReapplyTraces < 6
+                    HoldReapplyTraces += 1
+                    Debug.Trace("[SeverActions_Ambush] standoff hold put on " + t.GetDisplayName() + " again; " + running + " was running")
+                EndIf
             EndIf
         EndIf
         i += 1

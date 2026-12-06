@@ -3900,6 +3900,10 @@ Function _PacifyCaptive(Actor akVictim)
     If arrestP && arrestP.dunPrisonerFaction
         akVictim.AddToFaction(arrestP.dunPrisonerFaction)
     EndIf
+    ; A trespass hold keeps them walking to the player, and no SkyrimNet hold pauses an override.
+    If arrestP
+        arrestP.ReleaseTrespassHold(akVictim)
+    EndIf
     ; SkyrimNet applies its packages from a package-eval hook that runs after the engine's and
     ; the aliases' pick, so a victim carrying its FollowPlayer walks to the player whenever
     ; unpinned. Clear SkyrimNet's stack; KidnapTick heals a mid-captivity re-issue. With

@@ -11,7 +11,7 @@
 
 <p align="center">
   <code>Skyrim SE &middot; AE &middot; VR</code> &nbsp;&middot;&nbsp; <code>SkyrimNet 0.25+</code> &nbsp;&middot;&nbsp;
-  <code>Magelight UI 1.9 included</code>
+  <code>Magelight UI 1.11 included</code>
 </p>
 
 <p align="center">
@@ -33,6 +33,20 @@
 ---
 
 ## What's new in 4.9
+
+**4.9.3 Hired Hands**
+
+- **Hired guards and mercenaries fight for you**, and the Enterprises page is five pages instead of ten: your own
+  figures, a face for each retainer, and a name and emblem for your enterprise.
+- **Retainers make what their trade makes**, up to what their tier allows. Property shows who sells and who works
+  where, and the hold tax is shown on every card.
+- **NPCs drop things when you tell them to**: a bandit who has surrendered drops their weapons.
+- **Healers stop when the healing does nothing**, NPCs know which of their spells hurt, and outlaws you recruit stay
+  friendly after you dismiss them.
+- **An optional Convenient Horses patch** gives every companion you lead a horse, and tag-alongs now come with you
+  when you fast travel.
+- **And more**: quicker recruits and dismissals, fewer raise letters, rings with no slot in outfits, bathing mods,
+  sleep outfits, IntelEngine compatibility, SkyrimNet 1.4.1's Outfit Wardrobe and Life Tracker fixes.
 
 **4.9.2 Arms and Oaths**
 
@@ -254,7 +268,8 @@ Opens). Every page has a **?** button that explains it.
 - **Retainers**: hire anyone with **+ Assign** on the Enterprises page, or in conversation with Enterprises Actions
   installed: 14 trades and five kinds of terms (a wage, a split, tribute and more). Every 7 game days they produce gold
   and goods (Sworn and Enslaved retainers produce nothing). Unpaid wages can make a retainer desert, and one who leaves
-  wronged may send thugs after you (Retainer Grudges). Retainers also ask for raises and loans.
+  wronged may send thugs after you (Retainer Grudges). Retainers also ask for raises and loans; **Raise Letters** sets
+  how often a raise may be asked for by letter (0 for never: they ask in person).
 - **Stewards and taxes**: appoint one steward per hold to collect from the others; they keep 15% of what they collect.
   **Hold Taxes** (on) take a share of weekly profit for the hold's court, and a jarl can ease or raise them. Your renown
   limits how many ventures you run.
@@ -329,7 +344,7 @@ the game (people, places, items, quests) appear as the game shows them.
 | | |
 |---|---|
 | **Required** | Skyrim SE 1.5.97, AE 1.6.x or 1.7.x, or Skyrim VR 1.4.15 · SKSE64 (2.3.0 or newer on 1.7.x), or SKSEVR on VR · Address Library for SKSE Plugins (the VR Address Library on VR) · [SkyrimNet](https://www.nexusmods.com/skyrimspecialedition/mods/148913) 0.25 (beta 25) or newer · PapyrusUtil · the latest Microsoft Visual C++ Redistributable 2015-2022 (x64), which the menu needs |
-| **Included** | Magelight UI 1.8.0, which draws the menu, popups and quick wheel, and Phantasm 1.0.0, which draws the Outfits mirror, the item view and the automatic faces; both always install with the core · Sever's Hearth, the camp system, on its own installer page |
+| **Included** | Magelight UI 1.11.0, which draws the menu, popups and quick wheel, and Phantasm 1.3.0, which draws the Outfits mirror, the item view and the automatic faces; both always install with the core · Sever's Hearth, the camp system, on its own installer page |
 | **Recommended** | SkyUI, only for the MCM |
 | **Optional** | See [Compatibility](#compatibility) |
 | **No longer needed** | PrismaUI and UIExtensions. Papyrus MessageBox is optional now, only a fallback for when one of SeverActions' own popups can't open |

@@ -192,6 +192,8 @@
      the pigment's glyph by the hub. Nothing strokes the radial edges: the gaps between
      sectors are the separators. */
   .sector { cursor: pointer; }
+  /* Focus follows the hot sector for a screen reader; the hot styling is what shows it. */
+  #wheel:focus, .sector:focus { outline: none; }
   /* The base path and the hub are the hit areas: hit-tested whether or not their gradient paints. */
   .hit { pointer-events: all; }
   .sector .tint { opacity: .09; pointer-events: none; transition: opacity 90ms ease; }
@@ -231,7 +233,7 @@
 </head>
 <body>
   <div id="overlay" data-ml-sound="cancel">
-    <svg id="wheel" viewBox="0 0 412 412" xmlns="http://www.w3.org/2000/svg" aria-label="Quick actions" data-i18n="quickActions" data-i18n-attr="aria-label"></svg>
+    <svg id="wheel" viewBox="0 0 412 412" xmlns="http://www.w3.org/2000/svg" role="menu" tabindex="-1" aria-describedby="hub-name" aria-label="Quick actions" data-i18n="quickActions" data-i18n-attr="aria-label"></svg>
   </div>
 
 <script>
@@ -471,6 +473,8 @@
       if (hot >= 0 && sectors[hot]) {
         sectors[hot].classList.add('hot');
         (sectorText[hot] || []).forEach(function (t) { t.classList.add('hot'); });
+        // Magelight's screen reader names what has focus; leaving a sector keeps focus on it, so crossing a gap says nothing.
+        try { sectors[hot].focus({ preventScroll: true }); } catch (e) {}
       }
       restoreHint();
     }
@@ -586,12 +590,21 @@
           var dis = !!o.disabled;
           var tone = toneOf(o), color = dis ? TONE_GREYED : tone[0];
           var ang = sectorAngles(idx, n), mid = idx * 360 / n, d = sectorPath(idx, n);
-          var s = el('g', {}, dis ? 'sector dis' : 'sector');
+          var descId = 'sector-desc-' + idx;
+          var s = el('g', { role: 'menuitem', tabindex: '-1', 'aria-label': o.text || '', 'aria-describedby': descId },
+                     dis ? 'sector dis' : 'sector');
+          if (dis) s.setAttribute('aria-disabled', 'true');
+          var desc = el('desc', { id: descId });
+          desc.textContent = [o.label || '', dis ? (o.note || '') : ''].filter(Boolean).join('. ');
+          s.appendChild(desc);
           var base;
           if (dis) {
             // The host's refusal sound, not the pick's click.
             base = el('path', { d: d, fill: 'url(#sectorFill) var(--sector-fallback)', 'class': 'hit', 'data-ml-sound': 'inactive' });
-            base.addEventListener('mouseenter', function () { setHint(o.note || ''); });
+            base.addEventListener('mouseenter', function () {
+              setHint(o.note || '');
+              try { s.focus({ preventScroll: true }); } catch (e) {}   // read as unavailable, never made hot
+            });
             base.addEventListener('mouseleave', function () { restoreHint(); });
             base.addEventListener('click', function (ev) { ev.stopPropagation(); setHint(o.note || ''); });
           } else {
@@ -717,11 +730,14 @@
       applyStatic();
       render(data);
       overlay.classList.add('show');
+      // Focusing what already has focus fires no focusin, and a cancel the page posted leaves focus on the svg.
+      try { svg.blur(); svg.focus({ preventScroll: true }); } catch (e) {}
     };
     // The bridge's silent close: the hidden page keeps no sectors and posts nothing, so a click
     // before the next receiveWheelData cannot pick an option of a wheel that is no longer open.
     window.resetWheel = function () {
       posted = true;
+      try { svg.blur(); } catch (e) {}
       while (svg.firstChild) svg.removeChild(svg.firstChild);
       sectors = [];
       sectorText = [];

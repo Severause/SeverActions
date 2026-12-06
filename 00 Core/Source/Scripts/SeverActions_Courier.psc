@@ -224,6 +224,10 @@ Bool Function _DispatchFirstLetter()
         Return false   ; cooldown (urgent letters bypass it)
     EndIf
 
+    If _DropMootLetters() == 0
+        Return false
+    EndIf
+
     ; Read letter 0; pop it only after a successful spawn.
     Actor akSender = Game.GetFormEx(StorageUtil.StringListGet(self, "SeverTravel_CourierQ_SenderFid", 0) as Int) as Actor
     String asSubject = StorageUtil.StringListGet(self, "SeverTravel_CourierQ_Subject", 0)
@@ -278,6 +282,68 @@ Bool Function _DispatchFirstLetter()
     DebugMsg("TryDispatchQueuedCourier: courier en route from afar (" \
         + StorageUtil.StringListCount(self, "SeverTravel_CourierQ_Body") + " more letter(s) ride the same delivery)")
     Return true
+EndFunction
+
+Bool Function _IsMoot(Actor akSender, String asReason)
+    {A letter not worth handing over: a raise letter Letter_DropIfMoot drops, or whose sender is gone.}
+    If asReason != "raise"
+        Return false
+    EndIf
+    Return akSender == None || SeverActionsNativeExt2.Letter_DropIfMoot(akSender, asReason)
+EndFunction
+
+Bool Function _StashNextLetter(Actor akCourier)
+    {Moves the first waiting letter onto the courier in place of the one they carry. False when none waits: the
+     courier then carries nothing.}
+    StorageUtil.UnsetFormValue(akCourier, "SA_CourierSender")
+    StorageUtil.UnsetStringValue(akCourier, "SA_CourierSenderName")
+    StorageUtil.UnsetStringValue(akCourier, "SA_CourierSubject")
+    StorageUtil.UnsetStringValue(akCourier, "SA_CourierBody")
+    StorageUtil.UnsetStringValue(akCourier, "SA_CourierReason")
+    _LockQueue()
+    If StorageUtil.StringListCount(self, "SeverTravel_CourierQ_Body") == 0
+        _UnlockQueue()
+        Return false
+    EndIf
+    Int fid         = StorageUtil.StringListGet(self, "SeverTravel_CourierQ_SenderFid", 0) as Int
+    String subj     = StorageUtil.StringListGet(self, "SeverTravel_CourierQ_Subject", 0)
+    String body     = StorageUtil.StringListGet(self, "SeverTravel_CourierQ_Body", 0)
+    String reason   = StorageUtil.StringListGet(self, "SeverTravel_CourierQ_Reason", 0)
+    String senderNm = StorageUtil.StringListGet(self, "SeverTravel_CourierQ_SenderName", 0)
+    StorageUtil.StringListRemoveAt(self, "SeverTravel_CourierQ_SenderFid", 0)
+    StorageUtil.StringListRemoveAt(self, "SeverTravel_CourierQ_Subject", 0)
+    StorageUtil.StringListRemoveAt(self, "SeverTravel_CourierQ_Body", 0)
+    StorageUtil.StringListRemoveAt(self, "SeverTravel_CourierQ_Reason", 0)
+    StorageUtil.StringListRemoveAt(self, "SeverTravel_CourierQ_SenderName", 0)
+    _UnlockQueue()
+    Actor sender = Game.GetFormEx(fid) as Actor
+    StorageUtil.SetFormValue(akCourier, "SA_CourierSender", sender)
+    StorageUtil.SetStringValue(akCourier, "SA_CourierSenderName", senderNm)
+    StorageUtil.SetStringValue(akCourier, "SA_CourierSubject", subj)
+    StorageUtil.SetStringValue(akCourier, "SA_CourierBody", body)
+    StorageUtil.SetStringValue(akCourier, "SA_CourierReason", reason)
+    Return true
+EndFunction
+
+Int Function _DropMootLetters()
+    {Takes the letters nobody needs any more out of the queue and returns how many still wait. Only _DispatchFirstLetter
+     calls this, while no courier is out: other calls then only append, so an index stays its letter's.}
+    Int i = 0
+    While i < StorageUtil.StringListCount(self, "SeverTravel_CourierQ_Body")
+        String reason = StorageUtil.StringListGet(self, "SeverTravel_CourierQ_Reason", i)
+        If _IsMoot(Game.GetFormEx(StorageUtil.StringListGet(self, "SeverTravel_CourierQ_SenderFid", i) as Int) as Actor, reason)
+            _LockQueue()
+            StorageUtil.StringListRemoveAt(self, "SeverTravel_CourierQ_SenderFid", i)
+            StorageUtil.StringListRemoveAt(self, "SeverTravel_CourierQ_Subject", i)
+            StorageUtil.StringListRemoveAt(self, "SeverTravel_CourierQ_Body", i)
+            StorageUtil.StringListRemoveAt(self, "SeverTravel_CourierQ_Reason", i)
+            StorageUtil.StringListRemoveAt(self, "SeverTravel_CourierQ_SenderName", i)
+            _UnlockQueue()
+        Else
+            i += 1
+        EndIf
+    EndWhile
+    Return i
 EndFunction
 
 Bool Function CourierBlockedWorldspace(Actor akPlayer)
@@ -388,6 +454,15 @@ Function DeliverCourierLetter(Actor akCourier)
     If akCourier == None
         Return
     EndIf
+    ; The letter they carry may have been settled on the way: the next one takes its place.
+    While _IsMoot(StorageUtil.GetFormValue(akCourier, "SA_CourierSender") as Actor, StorageUtil.GetStringValue(akCourier, "SA_CourierReason"))
+        If !_StashNextLetter(akCourier)
+            SeverActions_TravelCore.StripTravelOverrides(akCourier)
+            SeverActionsNativeExt.Courier_Release(akCourier)
+            StorageUtil.UnsetFormValue(self, "SeverTravel_ActiveCourier")
+            Return
+        EndIf
+    EndWhile
     Actor player = Game.GetPlayer()
     Actor sender = StorageUtil.GetFormValue(akCourier, "SA_CourierSender") as Actor
     String subj = StorageUtil.GetStringValue(akCourier, "SA_CourierSubject")
@@ -471,7 +546,7 @@ Function DeliverCourierLetter(Actor akCourier)
         StorageUtil.StringListRemoveAt(self, "SeverTravel_CourierQ_Reason", 0)
         StorageUtil.StringListRemoveAt(self, "SeverTravel_CourierQ_SenderName", 0)
         _UnlockQueue()
-        If qBody != ""
+        If qBody != "" && !_IsMoot(qSnd, qReason)
             If qName == "" && qSnd != None
                 qName = qSnd.GetDisplayName()
             EndIf

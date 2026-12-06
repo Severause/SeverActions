@@ -569,6 +569,7 @@ Function OnGameLoaded()
     ClearStaleArrestState(CurrentPrisoner, "load")
     ClearStaleArrestState(DispatchGuard, "load")
     ClearStaleArrestState(DispatchTarget, "load")
+    _ReleaseStaleTrespassHolds()
 
     ; The deferred narration sender is cosaved ('ARPE'); ArrivalMonitor's watches are not, so
     ; re-arm the player watch.
@@ -1412,7 +1413,8 @@ Bool Function _StartArrest(Actor akGuard, Actor akTarget, Faction crimeFaction, 
 
     ; SkyrimNet busy lock (is_busy / busy_reason) on both: the faction above only excludes our own
     ; actions, this keeps other plugins' multi-step actions off them too. Both clear when the arrest
-    ; ends, except a jailed prisoner's, which stays until a release path clears it.
+    ; ends, except a jailed prisoner's. SkyrimNet drops a mark after five minutes and at a restart;
+    ; BusyMarks puts one back (its reason is not "arrest").
     SeverActionsNative.Native_SkyrimNet_SetActorBusy(akGuard, "arrest")
     SeverActionsNative.Native_SkyrimNet_SetActorBusy(akTarget, "arrest")
 
@@ -2363,7 +2365,7 @@ Function JailPrisonerAtFor(Actor guard, Actor prisoner, ObjectReference jailMark
     ; Pair of ArrestNPC_Internal's on-task faction.
     _LeaveTaskFaction(guard)
 
-    ; The guard's busy lock only: the prisoner's stays while jailed (it survives save/load) so other
+    ; The guard's busy lock only: the prisoner's stays while jailed (BusyMarks keeps it up) so other
     ; plugins leave them alone; the release paths clear it.
     SeverActionsNative.Native_SkyrimNet_ClearActorBusy(guard)
 
@@ -6170,6 +6172,75 @@ Function RecoverActiveDispatch()
     DebugMsg("Save/load recovery complete - resumed at Phase " + DispatchPhase)
 EndFunction
 
+; The trespass hold: an NPC a trespass woke, or who noticed it, is held up and on the player
+; with SeverActions.esp's own follow package (0x000008: target the player, no conditions) as an
+; override at priority 50, above their sleep and schedule packages. Never SkyrimNet's
+; FollowPlayer: its follow actions (stop accompanying, wait here) are offered on any actor
+; holding that name. PapyrusUtil saves the override, and the DLL starts every session holding
+; nobody, so each held NPC is kept in a list on this quest and OnGameLoaded releases the ones
+; no trespass holds any more.
+String Property TRESPASS_HOLD_ROW = "SeverActions_TrespassHold" AutoReadOnly
+{The hold's row in SkyrimNet's Package Manager: listed, so SkyrimNet shows it and never runs it.}
+Int Property TRESPASS_HOLD_PRIORITY = 50 AutoReadOnly
+
+Package Function _TrespassHoldPackage()
+    Return Game.GetFormFromFile(0x000008, "SeverActions.esp") as Package
+EndFunction
+
+Function _HoldTrespassWitness(Actor npc)
+    {Puts the trespass hold on npc. Never on a teammate or a bound captive. Idempotent.}
+    Package hold = _TrespassHoldPackage()
+    If !npc || !hold || npc.IsPlayerTeammate() || SeverActionsNativeExt.Native_Kidnap_GetPhase(npc) >= 2
+        Return
+    EndIf
+    StorageUtil.FormListAdd(self, "SeverArrest_TrespassHeld", npc, false)
+    ; Flag 1 skips the package's conditions.
+    ActorUtil.AddPackageOverride(npc, hold, TRESPASS_HOLD_PRIORITY, 1)
+    If SeverActionsNativeExt2.Kernel_SkyrimNetPackageApi() >= 1
+        ; Locked (only ReleaseTrespassHold ends it) and not persistent: no row outlives a load.
+        SkyrimNetApi.ListPackage(npc, TRESPASS_HOLD_ROW, "SeverActions", "Investigating an intruder (ends with the trespass)", false, false)
+    EndIf
+    npc.EvaluatePackage()
+    ; The release can run while this waits on a call above: a hold put on after it would stay.
+    If StorageUtil.FormListFind(self, "SeverArrest_TrespassHeld", npc) < 0
+        ReleaseTrespassHold(npc)
+        npc.EvaluatePackage()
+    EndIf
+EndFunction
+
+Function ReleaseTrespassHold(Actor npc)
+    {Takes the trespass hold, its Package Manager row and its list entry off npc. Safe when
+     none is on. SeverActions_Kidnap calls it when it binds a captive.}
+    If !npc
+        Return
+    EndIf
+    StorageUtil.FormListRemove(self, "SeverArrest_TrespassHeld", npc, true)
+    Package hold = _TrespassHoldPackage()
+    If hold
+        ActorUtil.RemovePackageOverride(npc, hold)
+    EndIf
+    If SeverActionsNativeExt2.Kernel_SkyrimNetPackageApi() >= 1
+        SkyrimNetApi.UnregisterPackageEx(npc, TRESPASS_HOLD_ROW, "SeverActions")
+    EndIf
+EndFunction
+
+Function _ReleaseStaleTrespassHolds()
+    {Load: releases every listed NPC whom no trespass of this session holds (Trespass_HoldsUp;
+     one noticed again before this pass ran keeps the hold), loaded or not. An entry that does
+     not resolve stays listed: it may be a non-persistent NPC out of memory, whose saved override
+     only a later load, with them in memory, can take off. Idempotent.}
+    Int i = StorageUtil.FormListCount(self, "SeverArrest_TrespassHeld") - 1
+    While i >= 0
+        Actor npc = StorageUtil.FormListGet(self, "SeverArrest_TrespassHeld", i) as Actor
+        If npc && !SeverActionsNativeExt2.Trespass_HoldsUp(npc)
+            ReleaseTrespassHold(npc)
+            npc.EvaluatePackage()
+            Debug.Trace("[SeverActions_Arrest] Load: released the trespass hold a save left on " + npc.GetDisplayName())
+        EndIf
+        i -= 1
+    EndWhile
+EndFunction
+
 Event OnTrespassNoticed(String eventName, String strArg, Float numArg, Form sender)
     {TrespassMonitor suppressed the vanilla warn-follow for this NPC: file the event so they
      confront the player in dialogue. sender = the NPC, strArg = location name. Once per
@@ -6185,12 +6256,8 @@ Event OnTrespassNoticed(String eventName, String strArg, Float numArg, Form send
         npc.EvaluatePackage()
     EndIf
     ; Hold them up and moving toward the intruder, or the sleep/schedule package wins and they go
-    ; back to bed. SkyrimNet's FollowPlayer (prio 50) doubles as investigate; OnTrespassWakeEnd
-    ; releases it. NOT persistent: the DLL finds whom to release in an in-memory set the revert
-    ; hook clears, so a load mid-trespass would leave a persistent package on the NPC for good.
-    If !npc.IsPlayerTeammate()
-        SkyrimNetApi.RegisterPackage(npc, "FollowPlayer", 50, 0, false)
-    EndIf
+    ; back to bed. OnTrespassWakeEnd releases the hold.
+    _HoldTrespassWitness(npc)
     Actor player = Game.GetPlayer()
     String place = strArg
     If place == ""
@@ -6216,9 +6283,7 @@ Event OnTrespassWake(String eventName, String strArg, Float numArg, Form sender)
         npc.EvaluatePackage()
     EndIf
     ; Hold them up and send them looking (see OnTrespassNoticed).
-    If !npc.IsPlayerTeammate()
-        SkyrimNetApi.RegisterPackage(npc, "FollowPlayer", 50, 0, false)
-    EndIf
+    _HoldTrespassWitness(npc)
     SkyrimNetApi.DirectNarration(npc.GetDisplayName() + " stirs awake at the sound of footsteps that should not be there, and rises from bed to see what made them.", npc, Game.GetPlayer())
     SkyrimNetApi.RegisterShortLivedEvent("trespasswake_" + npc.GetFormID(), \
         "woken_by_noise", \
@@ -6228,12 +6293,15 @@ Event OnTrespassWake(String eventName, String strArg, Float numArg, Form sender)
 EndEvent
 
 Event OnTrespassWakeEnd(String eventName, String strArg, Float numArg, Form sender)
-    {Trespass ended (player left or gained legitimate access): release the FollowPlayer
-     hold so the NPC's normal schedule resumes.}
+    {Trespass ended (player left or gained legitimate access): release the hold so the NPC's
+     normal schedule resumes.}
     Actor npc = sender as Actor
     If !npc
         Return
     EndIf
+    ReleaseTrespassHold(npc)
+    ; SkyrimNet's own follow, if it landed on them during the trespass, ends with it:
+    ; SeverActions_Follow leaves it alone while Trespass_HoldsUp.
     SkyrimNetApi.UnregisterPackage(npc, "FollowPlayer")
     npc.EvaluatePackage()
     DebugMsg("LLM trespass: released woken investigator " + npc.GetDisplayName())

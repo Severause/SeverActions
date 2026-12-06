@@ -9,14 +9,9 @@ parameterMapping:
     name: akActor
     description: the actor breaking off from {{ player.name }}
 enabled: true
+# 0184_severactions_tagalong.prompt points at this action only where these rules pass (its _canStop): a rule
+# added here is a test there.
 eligibilityRules:
-  - conditions:
-      - decoratorName: "is_follower"
-        arguments: ["currentActor"]
-        comparisonOperator: "=="
-        expectedValue: false
-    logicalOperator: "AND"
-    required: true
   - conditions:
       - decoratorName: "is_in_combat"
         arguments: ["currentActor"]
@@ -32,7 +27,10 @@ eligibilityRules:
     logicalOperator: "AND"
     required: true
   - conditions:
-      # Someone SeverActions walks or parks. An NPC walking along only through
+      # Someone SeverActions walks or parks (here) who is no companion (next rule),
+      # whoever else leads them: no is_follower test, so a tag-along another
+      # framework made a teammate can still end SeverActions' own follow
+      # (StopFollowing releases nothing else). An NPC walking along only through
       # SkyrimNet's own follow package, with no SeverActions row, is not offered
       # this; SkyrimNet's StopAccompanying releases them.
       - decoratorName: "sever_follow_state"

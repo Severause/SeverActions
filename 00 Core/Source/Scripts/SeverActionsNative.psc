@@ -489,7 +489,9 @@ String Function GetBookText(Form akForm) Global Native
 file's contents instead.}
 
 Form Function FindBookInInventory(Actor akActor, String bookName) Global Native
-{Book in akActor's inventory matching bookName (case-insensitive partial match), or None.}
+{Book in akActor's inventory matching bookName (case-insensitive partial match, also against the name the game
+shows for a quest-made copy), or None. Not a pure lookup: a hit decides whose copy the next GetBookText /
+Book_TextPart of that book reads, so call it only for the book about to be read.}
 
 Bool Function HasBooks(Actor akActor) Global Native
 {True if akActor carries any book.}
@@ -1240,7 +1242,7 @@ Bool Function Native_Outfit_IsNativeSuspended(Actor akActor) Global Native
 ; on a re-dress or a still fully worn preset.
 
 Function Native_Outfit_ClearBurstSuppression(Actor akActor) Global Native
-{End burst suppression (when the outfit system takes control back).}
+{End burst suppression (when the outfit system takes control back). The latch of a re-dress contest stays while the contest lasts.}
 
 Bool Function Native_Outfit_IsBurstSuppressed(Actor akActor) Global Native
 
@@ -1571,7 +1573,9 @@ Int Function Native_OutfitSlot_DirectEquipPreset(Actor akActor, Int presetIdx) G
  events, so the caller resumes with Native_Outfit_ResumeLockKeepGrace. Returns the armor count
  verified worn (0 = nothing went on, preset stays inactive) or -1: a hard error, or the Tailor mod
  dresses the actor (outfitDeferTailor on) and presetIdx is not the active preset, so nothing was
- touched (re-applying the active one still goes on). Call from Papyrus or a MutationLane job, never
+ touched (re-applying the active one still goes on). Also -1, nothing touched, for a re-apply of the
+ active preset outside an outfit op (the OutfitAlias's own) while something keeps re-dressing the
+ actor or their 3D loaded within the last second. Call from Papyrus or a MutationLane job, never
  inside an SKSE task.}
 
 ; --- Catalog-supplied items ---

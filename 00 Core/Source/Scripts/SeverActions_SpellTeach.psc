@@ -1405,6 +1405,7 @@ Function _TeachSpellTo(Actor akActor, Actor learner, String spellName)
     endif
 
     ; Fuzzy match against the teacher's known spells
+    spellName = SeverActions_SpellCast.SpellNameFromList(spellName)
     Form spellForm = SeverActionsNative.FindSpellOnActor(akActor, spellName)
     if !spellForm
         SkyrimNetApi.RegisterEvent("spell_transfer_failed", \

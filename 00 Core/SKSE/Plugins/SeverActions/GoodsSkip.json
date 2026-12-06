@@ -1,0 +1,9 @@
+{
+	"_comment": "Goods no retainer makes or stocks, whatever their trade. Each entry names an item as XXXXXX:Plugin.esp, its id in the plugin that defines it. This file is replaced by every update: your own additions (items) and the entries of this file you want back (unlisted) go in SeverActions_GoodsSkip.json beside the SKSE logs, which has the same shape. Both are read once, at the first weekly settlement after the game starts.",
+	"items": [
+		{ "form": "057A7A:Skyrim.esm", "note": "Skooma: a drink to the game, and not a brewer's." },
+		{ "form": "03DFE8:Requiem.esp", "note": "A cup of water." },
+		{ "form": "000801:Waterskin.esp", "note": "A full waterskin." }
+	],
+	"unlisted": []
+}

@@ -46,3 +46,12 @@ eligibilityRules:
         expectedValue: ""
     logicalOperator: "AND"
     required: true
+  - conditions:
+      # Walking for an IntelEngine task: its packages would outrank this, and its
+      # own actions end it. "" = not on one.
+      - decoratorName: "sever_on_errand"
+        arguments: ["currentActor"]
+        comparisonOperator: "=="
+        expectedValue: ""
+    logicalOperator: "AND"
+    required: true

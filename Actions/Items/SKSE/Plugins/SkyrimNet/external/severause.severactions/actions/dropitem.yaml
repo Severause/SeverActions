@@ -1,0 +1,42 @@
+customCategory: items
+name: DropItem
+description: "Use when the speaker puts things down on the ground in this line, from their pack or off their body: dropping their weapons as they surrender, setting down a load, shedding their armor because they were told to. One call can drop several. Not for handing something to someone (GiveItem), and not for a promise to drop something later."
+questEditorId: SeverActions
+scriptName: SeverActions_Loot
+executionFunctionName: DropItem_Execute
+parameterMapping:
+  - type: speaker
+    name: akActor
+    description: the actor putting the items down
+  - type: dynamic
+    name: item
+    description: "what to drop: items as named in the speaker's inventory, several comma-separated, each with an optional count before it (e.g. 'Iron Sword, 3 Iron Arrow'); or a group word: 'weapons' (every weapon, arrow and shield they carry), 'shield', or 'armor' (everything they wear), which mix with names (e.g. 'weapons, Iron Helmet')"
+  - type: dynamic
+    name: count
+    description: "how many, a whole number, 1 or more; with several items, put 1 here and each item's count before its name"
+    optional: true
+    default: 1
+enabled: true
+eligibilityRules:
+  - conditions:
+      - decoratorName: "is_in_combat"
+        arguments: ["currentActor"]
+        comparisonOperator: "=="
+        expectedValue: false
+    logicalOperator: "AND"
+    required: true
+  - conditions:
+      - decoratorName: "sever_in_scene"
+        arguments: ["currentActor"]
+        comparisonOperator: "=="
+        expectedValue: ""
+    logicalOperator: "AND"
+    required: true
+  - conditions:
+      # A bound captive cannot act (see the is_kidnap_victim bullet in CLAUDE.md).
+      - decoratorName: "is_kidnap_victim"
+        arguments: ["currentActor"]
+        comparisonOperator: "=="
+        expectedValue: ""
+    logicalOperator: "AND"
+    required: true

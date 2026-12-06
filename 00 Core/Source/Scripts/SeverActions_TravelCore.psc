@@ -43,6 +43,9 @@ String Property JOURNEY_TAG = "tc" AutoReadOnly
 {The callbackTag of every journey this script starts. The DLL hardcodes the same
  literal (Travel_ArmWait's retag, TravelGateCore, the data gatherer).}
 String Property GREET_PENDING_KEY = "SeverTravelCore_GreetPending" AutoReadOnly
+Int Property TRIP_PARKED = 2 AutoReadOnly
+{The journey record's wasFollower for a follower the trip parked under NFF (0 = nothing to
+ give back, 1 = the trip dropped the teammate flag).}
 
 
 ; ── The static API (N2): Globals that forward to the instance's Do* members ────
@@ -640,7 +643,12 @@ Function _Teardown(Actor akNPC, Bool abRestoreFollower)
     If kw
         SeverActionsNative.LinkedRef_Clear(akNPC, kw)
     EndIf
-    If abRestoreFollower && _GetJourneyInt(akNPC, "wasFollower", "SeverTravel_WasFollower") != 0
+    ; Only the teammate flag waits for the restore. A follower the trip parked under NFF
+    ; (TRIP_PARKED) leaves that wait at every end of it: nothing else remembers SA put them there,
+    ; and an SA-led follower's follow seat outlives the trip the same way. A caller that wants
+    ; them waiting gives NFF's wait order after its cancel.
+    Int took = _GetJourneyInt(akNPC, "wasFollower", "SeverTravel_WasFollower")
+    If took == TRIP_PARKED || (abRestoreFollower && took != 0)
         _ReinstateAfterTrip(akNPC)
     EndIf
     _ClearJourneyKeys(akNPC)
@@ -751,18 +759,27 @@ EndFunction
 Function _DismissForTrip(Actor akNPC)
     {Drop a follower for the trip and remember it. A follower SA does not lead
      (IsFollowHandsOff, D45) keeps the teammate flag - toggling it reads as a dismissal
-     to their framework and TeammateMonitor - and is recorded as not-a-follower so the
-     reinstatement leaves them alone.}
+     to their framework and TeammateMonitor. One NFF has seated is parked through NFF
+     (the followers tripHold service; fwlib is outside this bundle's closure), because
+     NFF warps a follower it believes is following back to the player whenever their cell
+     unloads far from the player; the record's TRIP_PARKED makes every teardown resume
+     them through NFF. Any other hands-off follower is recorded as not-a-follower and
+     left alone.}
     Bool isFollower = akNPC.IsPlayerTeammate()
     Bool handsOff = SeverActions_ModuleBase.IsFollowHandsOff(akNPC)
     If handsOff
-        _SetJourneyInt(akNPC, "wasFollower", "SeverTravel_WasFollower", 0)
+        If SeverActions_ModuleBase.CallBool("followers", "tripHold", akNPC)
+            _SetJourneyInt(akNPC, "wasFollower", "SeverTravel_WasFollower", TRIP_PARKED)
+        Else
+            _SetJourneyInt(akNPC, "wasFollower", "SeverTravel_WasFollower", 0)
+        EndIf
     Else
         _SetJourneyInt(akNPC, "wasFollower", "SeverTravel_WasFollower", isFollower as Int)
     EndIf
     If isFollower
         If !handsOff
             akNPC.SetPlayerTeammate(false)
+            akNPC.SendModEvent("SeverActions_FollowerParked", "trip", 1.0)
         EndIf
         ; SA's follow LinkedRef is left alone: no package reads it (see
         ; SeverActions_Follow.SeverActions_FollowerFollowKW).
@@ -771,17 +788,26 @@ Function _DismissForTrip(Actor akNPC)
 EndFunction
 
 Function _ReinstateAfterTrip(Actor akNPC)
-    {Restore the teammate flag the trip dropped.}
-    akNPC.SetPlayerTeammate(true)
+    {Give back the follower the trip took: NFF's resume for one it parked under NFF
+     (TRIP_PARKED), else the teammate flag it dropped. Reads the journey record, so every
+     caller runs it before clearing that.}
+    If _GetJourneyInt(akNPC, "wasFollower", "SeverTravel_WasFollower") == TRIP_PARKED
+        SeverActions_ModuleBase.CallBool("followers", "tripRelease", akNPC)
+    Else
+        akNPC.SetPlayerTeammate(true)
+    EndIf
     akNPC.EvaluatePackage()
+    akNPC.SendModEvent("SeverActions_FollowerParked", "trip", 0.0)
 EndFunction
 
 ; ── Greet-on-approach (the DLL detects, this script narrates) ──
 
 Event OnTravelGreet(String eventName, String strArg, Float numArg, Form sender)
     {A waiting traveler spotted the player. strArg "caughtup" = within a minute of
-     their arrival (the player was a few steps behind), else "waited". The chrono tick
-     completes the wait once the line has played (GREET_LINE_SECONDS).}
+     their arrival (the player was a few steps behind), "away" = the DLL measured them
+     away from the journey's destination (TravelArrivalCore; its log line has the
+     positions), so the line names no place and no arrival, else "waited". The chrono
+     tick completes the wait once the line has played (GREET_LINE_SECONDS).}
     Actor npc = sender as Actor
     If !npc
         Return
@@ -789,7 +815,10 @@ Event OnTravelGreet(String eventName, String strArg, Float numArg, Form sender)
     Actor player = Game.GetPlayer()
     String place = SeverActionsNativeExt2.Travel_GetPlaceLabelByActor(npc)
     String narration
-    If strArg == "caughtup"
+    If strArg == "away"
+        narration = "*" + npc.GetDisplayName() + " spots " + player.GetDisplayName() + " and moves to meet them*"
+        Debug.Trace("[SeverActions_TravelCore] " + npc.GetDisplayName() + " greets away from '" + place + "' - the place is left out of the line")
+    ElseIf strArg == "caughtup"
         narration = "*" + npc.GetDisplayName() + " reaches " + place + " just ahead of " + player.GetDisplayName() + ", and turns as they catch up*"
     Else
         narration = "*" + npc.GetDisplayName() + " spots " + player.GetDisplayName() + " coming into " + place + " and moves to meet them*"

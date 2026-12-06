@@ -186,7 +186,7 @@ Event OnUpdate()
     ; own outfit change or the actor leaving it behind (OutfitDataStore's
     ; TakeFinishedStrips) clears it; a re-dress (non-preset armor put
     ; on in their place) is re-applied over once; the second inside a minute
-    ; yields until the next load (OutfitContention). 0 = an older DLL without
+    ; yields until that contest ends (OutfitContention). 0 = an older DLL without
     ; the native: the latch alone decides.
     Int burst = SeverActionsNativeExt2.Native_Outfit_ResolveBurst(follower)
     If burst == 0
@@ -277,7 +277,12 @@ Function ReequipIfLocked()
     ; clear burst suppression for EVERY enforced actor, before the slot branch
     ; and the suspend test (the native 3D-load apply's grace is often live here),
     ; or a preset wearer stays suppressed and OnUpdate yields to every later swap.
+    ; The native keeps the latch of a re-dress contest this load did not end:
+    ; still latched, they are left alone (a lock's re-equip too).
     SeverActionsNative.Native_Outfit_ClearBurstSuppression(follower)
+    If SeverActionsNative.Native_Outfit_IsBurstSuppressed(follower)
+        Return
+    EndIf
 
     ; In a SexLab or OStim scene the framework stripped them on purpose: its end dresses them.
     If SeverActionsNative.Native_Outfit_IsInAnimationScene(follower)
@@ -301,7 +306,9 @@ Function ReequipIfLocked()
     EndIf
 
     ; Slot preset: re-equipped from the chest only if no longer worn in full
-    ; (a cell unload can wipe equipped state).
+    ; (a cell unload can wipe equipped state). The native refuses (-1) while the
+    ; load is settling or something keeps re-dressing them; the native 3D-load
+    ; job re-dresses them then.
     If IsSlotPresetActive(follower)
         Int activeIdx = SeverActionsNative.Native_OutfitSlot_GetActivePreset(follower)
         If activeIdx >= 0

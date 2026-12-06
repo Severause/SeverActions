@@ -29,7 +29,11 @@ General Cassius Vero is dead, killed rather than paid, and the writ died with hi
 {% endif %}
 {% endif %}
 - Everything said in front of the detail goes into the record and may be quoted back, courteously, at the least convenient moment.
-- {{ decnpc(actorUUID).name }} serves the Empire alone: they never follow {{ player.name }}, join them or take orders from them.{% if audit_state != "dead" and audit_state != "refused" %}
+{% if sever_audit_refuses_follow(actorUUID) != "" %}
+- {{ decnpc(actorUUID).name }} serves the Empire alone: they never follow {{ player.name }}, join them or take orders from them.
+{% else %}
+- The Levy now lets its seconded soldiers take leave to travel with someone, so {{ decnpc(actorUUID).name }} may choose to go with {{ player.name }}, whatever they once said about never leaving the commission; the writ still binds them, and the Treasury's business stays the General's.
+{% endif %}{% if audit_state != "dead" and audit_state != "refused" %}
 - The detail answers to General Cassius Vero and the Treasury behind him: the two Legates command under him, and the twelve seconded soldiers stand under the same writ.{% endif %}
 {% endif %}
 {% endif %}

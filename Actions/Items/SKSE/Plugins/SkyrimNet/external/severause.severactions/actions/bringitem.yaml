@@ -1,6 +1,6 @@
 customCategory: items
 name: BringItem
-description: "Use when the speaker is asked to bring or fetch something lying loose nearby (see Nearby Objects) and agrees, or offers and does it now: they pick it up and carry one piece to that person. Not for something already in the speaker's pack (GiveItem), inside a chest or a body, not actually lying nearby, or telling someone else to fetch it. To keep it, PickUpItem. Taking something that belongs to someone else is theft; if seen, the speaker gets a bounty."
+description: "Use when the speaker is asked to bring or fetch a thing (never a person) lying loose nearby (see Nearby Objects) and agrees, or offers and does it now: they pick it up and carry one piece to that person. Not for something already in the speaker's pack (GiveItem), inside a chest or a body, not actually lying nearby, or telling someone else to fetch it. To keep it, PickUpItem. Taking something that belongs to someone else is theft; if seen, the speaker gets a bounty."
 questEditorId: SeverActions
 scriptName: SeverActions_Loot
 executionFunctionName: BringItem_Execute

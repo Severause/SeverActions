@@ -69,6 +69,7 @@ Function Maintenance()
     RegisterForModEvent("SeverActions_FinalAuditStandDown", "OnFinalAuditStandDown")
     RegisterForModEvent("SeverActions_FinalAuditEscortMode", "OnFinalAuditEscortMode")
     RegisterForModEvent("SeverActions_LevySquadDwell", "OnLevySquadDwell")
+    RegisterForModEvent("SeverActions_LevyLeave", "OnLevyLeave")
     RegisterForModEvent("SeverActions_FinalAuditDisbanded", "OnFinalAuditDisbanded")
     ; Orchestrator journeys (the Audit's walk, steward visits) and the shared completion event.
     RegisterForModEvent("SeverActions_FinalAuditTravel", "OnFinalAuditTravel")
@@ -304,6 +305,28 @@ Event OnLevySquadDwell(String eventName, String strArg, Float numArg, Form sende
     s.EvaluatePackage()
 EndEvent
 
+Event OnLevyLeave(String eventName, String strArg, Float numArg, Form sender)
+    {A soldier (sender) joined the player: free patrol seat numArg of SeverActions_LevyPatrolQuest
+     (16AC46; alias N holds soldier N) and drop the dwell sandbox, which at priority 100 would
+     outrank the follow pool. Native seats them again once they leave the player.}
+    Actor s = sender as Actor
+    If !s || strArg != "leave"
+        Return
+    EndIf
+    Quest levyQuest = Game.GetFormFromFile(0x0016AC46, "SeverActions.esp") as Quest
+    If levyQuest
+        ReferenceAlias seat = levyQuest.GetAlias(numArg as Int) as ReferenceAlias
+        If seat && seat.GetActorReference() == s
+            seat.Clear()
+        EndIf
+    EndIf
+    Package dwellPkg = Game.GetFormFromFile(0x0016AC4B, "SeverActions.esp") as Package
+    If dwellPkg
+        SeverActions_ModuleBase.RemoveSandboxOverride(s, dwellPkg)
+    EndIf
+    s.EvaluatePackage()
+EndEvent
+
 Function EnsureFinalAuditEscort()
     {The two Legates follow the General in every state: a LinkedRef under
      SeverActions_FollowTargetKW and the Follow template (SeverActions_GuardBodyguard 0x165677)
@@ -446,15 +469,17 @@ Function StandDownFinalAudit()
 EndFunction
 
 Event OnFinalAuditDisbanded(String eventName, String strArg, Float numArg, Form sender)
-    {The Levy switch went off with the detail deployed. Native already disabled all fifteen
-     and reset the case to Dormant; clear every override so a later re-arm starts clean.}
-    DisbandFinalAudit()
+    {The Levy switch went off with the detail deployed. Native already disabled the detail, all
+     but the soldiers with the player (strArg ",3,7,": their Venture_Audit_Collector indices), and
+     reset the case to Dormant; clear every override so a later re-arm starts clean.}
+    DisbandFinalAudit(strArg)
 EndEvent
 
-Function DisbandFinalAudit()
+Function DisbandFinalAudit(String asWithPlayer = "")
     {Strip every audit/levy override (court 165676, escort 165677, march 16567C, garrison
      16AC45, dwell 16AC4B) off all fifteen and sheathe; nothing is re-applied. The one path
-     that loops the trio AND the twelve. Removing an absent override is a no-op.}
+     that loops the trio AND the twelve. Removing an absent override is a no-op. Skips the
+     indices asWithPlayer lists (",3,7,"): a soldier with the player, whose follow may be 16567C.}
     Package courtPkg  = Game.GetFormFromFile(0x00165676, "SeverActions.esp") as Package
     Package guardPkg  = Game.GetFormFromFile(0x00165677, "SeverActions.esp") as Package
     Package followPkg = Game.GetFormFromFile(0x0016567C, "SeverActions.esp") as Package
@@ -465,6 +490,9 @@ Function DisbandFinalAudit()
     Int cleared = 0
     While i < last
         Actor c = SeverActionsNativeExt2.Venture_Audit_Collector(i)
+        If c && StringUtil.Find(asWithPlayer, "," + i + ",") >= 0
+            c = None
+        EndIf
         If c
             If courtPkg
                 SeverActions_ModuleBase.RemoveSandboxOverride(c, courtPkg)
@@ -588,7 +616,7 @@ EndFunction
 
 Bool Function ReleaseCampFromService(Actor akActor)
     {Release a sworn camp: drops its ventures and thaws the respawn freeze. A mustered war band
-     is sent home first, as the Camps tab's release does, or it keeps its seats and follows on.}
+     is sent home first, as the camp card's release does, or it keeps its seats and follows on.}
     If !akActor
         Return false
     EndIf
@@ -809,11 +837,27 @@ Bool Function RaiseHoldTaxes(Actor akActor)
     Return true
 EndFunction
 
+Bool Function _IsAuditTrio(Actor akActor)
+    {The General or one of his Legates: the two audit actions are theirs. A soldier can be at the
+     player's side on leave (enterpriseLevyRecruitable) and takes no part.}
+    If !akActor
+        Return false
+    EndIf
+    Int i = 0
+    While i < FinalAuditEscortSize()
+        If SeverActionsNativeExt2.Venture_Audit_Collector(i) == akActor
+            Return true
+        EndIf
+        i += 1
+    EndWhile
+    Return false
+EndFunction
+
 Bool Function CollectAuthorizedTaxes(Actor akActor)
     {Final Audit: the player agreed to pay. The full sum leaves their purse, the audit latches
      PAID (terminal) and the detail walks home. Also the enterprises provider's
      collectAuthorizedTaxes service (Currency's CollectPayment).}
-    If !akActor || !SeverActionsNativeExt2.Venture_Audit_IsCollector(akActor)
+    If !_IsAuditTrio(akActor)
         Return false
     EndIf
     Int demand = SeverActionsNativeExt2.Venture_Audit_Demand()
@@ -838,7 +882,7 @@ EndFunction
 Bool Function PressTheDemand(Actor akActor)
     {Final Audit refusal: the audit latches REFUSED (terminal) and the trio attack (StartCombat,
      so the engine runs a normal fight). The twelve take no part.}
-    If !akActor || !SeverActionsNativeExt2.Venture_Audit_IsCollector(akActor)
+    If !_IsAuditTrio(akActor)
         Return false
     EndIf
     If !SeverActionsNativeExt2.Venture_Audit_Refuse()

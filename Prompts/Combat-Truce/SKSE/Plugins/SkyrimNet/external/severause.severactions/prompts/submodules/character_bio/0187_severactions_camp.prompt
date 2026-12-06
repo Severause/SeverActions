@@ -35,6 +35,15 @@
 {% if consensus != "" and sever_camp_takeover(actorUUID) != "" %}
 - {{ consensus }}
 {% endif %}
+{# In the player's service while the camp is not sworn (following or waiting for them, or a retainer):
+   the camp's standoff is not theirs to press. #}
+{% if sever_camp_state(actorUUID) != "sworn" and sever_camp_is_leader(actorUUID) != "1" and not exists("stealthHiddenPlayer") %}
+{% set tagging = sever_follow_state(actorUUID) %}
+{% set hired = retainer_status(actorUUID) %}
+{% if tagging != "" or (hired != "" and hired != "hostile") %}
+- Your dealings with {{ player.name }} are your own, apart from the camp's. Do not speak for the camp to them, press its demands or tolls on them, or treat them as a stranger on the camp's ground.
+{% endif %}
+{% endif %}
 {% if sever_camp_state(actorUUID) == "sworn" and not exists("stealthHiddenPlayer") %}
 - The oath cuts both ways: service for fair treatment. Betrayal, killing your own, or contempt past bearing can snap it.
 - Only the one who leads can renounce it for everyone, and once those words are out it is steel, not talk: a last word, never a bargaining chip.

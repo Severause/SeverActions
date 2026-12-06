@@ -12,9 +12,9 @@ enabled: true
 defaultPriority: 6
 eligibilityRules:
   - conditions:
-      # Imperial tax collectors are loyal to the Empire alone — never
-      # recruitable, by design (P2 Final Audit). String-compared custom
-      # decorator: "" = not a collector.
+      # The Final Audit's General and Legates never follow anyone; its twelve
+      # soldiers only with enterpriseLevyRecruitable on. String-compared custom
+      # decorator: "" = free to follow.
       #
       # THIS RULE FAILS CLOSED, AND THAT IS DELIBERATE. SkyrimNet's
       # EligibilityChecker returns false for an UNREGISTERED decorator before
@@ -24,7 +24,7 @@ eligibilityRules:
       # identically. These YAMLs are therefore DLL-COUPLED exactly like a
       # prompt that calls a new decorator: ship them together, never alone.
       # Papyrus backstops the same rule natively with an in-world refusal.
-      - decoratorName: "is_tax_collector"
+      - decoratorName: "sever_audit_refuses_follow"
         arguments: ["currentActor"]
         comparisonOperator: "=="
         expectedValue: ""

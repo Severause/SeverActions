@@ -1,6 +1,6 @@
 customCategory: sa_furniture
 name: Furniture
-description: "Category: the speaker sits, lies down or kneels at a piece of furniture nearby (a chair, bench, bed or shrine) right now. Only when that happens in this line; talk about resting or sleeping later is not. Going somewhere else is Journeys."
+description: "Category: the speaker sits, lies down or kneels at a piece of furniture nearby (a chair, bench, bed or shrine) right now. Only when that happens in this line; talk about resting or sleeping later is not. Going somewhere else is travel."
 enabled: true
 
 eligibilityRules:

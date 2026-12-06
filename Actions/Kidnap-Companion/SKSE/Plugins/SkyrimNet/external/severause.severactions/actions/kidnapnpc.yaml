@@ -1,6 +1,6 @@
 customCategory: sa_captives
 name: KidnapNPC
-description: "Use only when {{ player.name }} explicitly orders the speaker to abduct a named person and says where to take them, and the speaker agrees in this line. The speaker leaves at once, seizes the target wherever they are, delivers them bound and hooded, and stands guard. Not for jokes, grumbling or 'we should grab him someday'. Abducting quest-important people can break their quests. To bind someone standing here, RestrainNPC."
+description: "Use only when {{ player.name }} explicitly orders the speaker to abduct a named person and says where to take them, and the speaker agrees in this line. The speaker leaves at once, seizes the target wherever they are, delivers them bound and hooded, and stands guard. Not for fetching someone who would come willingly, jokes, grumbling or 'we should grab him someday'. Abducting quest-important people can break their quests. To bind someone standing here, RestrainNPC."
 questEditorId: SeverActions
 scriptName: SeverActions_Kidnap
 executionFunctionName: KidnapNPC
