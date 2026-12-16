@@ -89,6 +89,10 @@ As a guard of {{ holdName }}, {{ subj }} has the authority to confront {{ player
 {% else %}
 {{ subj | capitalize }} is no guard, but can raise it with {{ playerName }} or send for one.
 {% endif %}
+{# JobJarlFaction 0x00050920 / JobStewardFaction 0x00050922 as unquoted decimals (a quoted hex reads false here). #}
+{% if is_in_faction(actorUUID, 330016) or is_in_faction(actorUUID, 330018) %}
+As the court of {{ holdName }}, {{ subj }} may also pardon it: when {{ actor.name }} is truly persuaded (a false accusation, a debt the hold owes {{ playerName }}, the jarl's own word), the charge is struck from the books{% if _actionsOffered %}: select the **Arrest** action category, then **PardonBounty**{% endif %}. A pardon is the court's to grant, not a favor given for the asking.
+{% endif %}
 {% if bounty >= 1000 %}
 This is a serious bounty. {{ actor.name }} considers {{ playerName }} a dangerous criminal who should be arrested immediately.
 {% elif bounty >= 300 %}

@@ -172,8 +172,19 @@ Function CookMeal_Internal(Actor akActor, string recipeName, Actor akRecipient, 
     EnsureRegistered()
 
     Form itemForm = None
+    bool closest = false
+    string failNote = ""
     if SeverActionsNative.IsRecipeDBLoaded()
         itemForm = SeverActionsNative.FindCookingRecipe(recipeName)
+        if !itemForm
+            ; A dish the model made up lands on the one real dish sharing most of its words; IsOvenRecipe below
+            ; reads that match from the same cache.
+            itemForm = SeverActionsNativeExt2.Craft_ClosestDish(recipeName)
+            closest = itemForm != None
+        endif
+        if !itemForm
+            failNote = _NearestNote(SeverActionsNativeExt2.Craft_SuggestDishes(recipeName, 3), "Dishes", akActor)
+        endif
     endif
 
     bool needsOven = false
@@ -194,7 +205,9 @@ Function CookMeal_Internal(Actor akActor, string recipeName, Actor akRecipient, 
         workstation = FindNearbyCookingPot(akActor)
     endif
 
-    DispatchToOrchestrator(akActor, itemForm, workstation, workstationType, "cooking", akRecipient, itemCount, recipeName)
+    if _DispatchCraft(akActor, itemForm, workstation, workstationType, "cooking", akRecipient, itemCount, recipeName, failNote) && closest
+        _NoteNearest(akActor, akRecipient, "cooking", itemForm, recipeName)
+    endif
 EndFunction
 
 Function BrewPotion_Internal(Actor akActor, string potionName, Actor akRecipient, int itemCount = 1)
@@ -203,8 +216,17 @@ Function BrewPotion_Internal(Actor akActor, string potionName, Actor akRecipient
     EnsureRegistered()
 
     Potion itemForm = None
+    bool closest = false
+    string failNote = ""
     if SeverActionsNative.IsAlchemyDBLoaded()
         itemForm = SeverActionsNative.FindPotion(potionName)
+        if !itemForm
+            itemForm = SeverActionsNativeExt2.Craft_ClosestPotion(potionName)
+            closest = itemForm != None
+        endif
+        if !itemForm
+            failNote = _NearestNote(SeverActionsNativeExt2.Craft_SuggestPotions(potionName, 3), "Potions", akActor)
+        endif
     endif
 
     ObjectReference workstation = None
@@ -212,14 +234,40 @@ Function BrewPotion_Internal(Actor akActor, string potionName, Actor akRecipient
         workstation = FindNearbyAlchemyLab(akActor)
     endif
 
-    DispatchToOrchestrator(akActor, itemForm, workstation, "alchemy lab", "brewing", akRecipient, itemCount, potionName)
+    if _DispatchCraft(akActor, itemForm, workstation, "alchemy lab", "brewing", akRecipient, itemCount, potionName, failNote) && closest
+        _NoteNearest(akActor, akRecipient, "brewing", itemForm, potionName)
+    endif
+EndFunction
+
+string Function _NearestNote(string asNames, string asKind, Actor akActor)
+    {The failure event's tail naming real items close to the request, so the next line can pick one; "" when
+    there are none.}
+    if asNames == ""
+        return ""
+    endif
+    return " " + asKind + " " + akActor.GetDisplayName() + " knows that come close: " + asNames + "."
+EndFunction
+
+Function _NoteNearest(Actor akActor, Actor akRecipient, string asVerb, Form akItem, string asAsked)
+    {Tells the conversation the crafter is making the nearest real item, not the one they named.}
+    Actor recipient = akRecipient
+    if !recipient
+        recipient = Game.GetPlayer()
+    endif
+    SkyrimNetApi.RegisterEvent("craft_substituted", akActor.GetDisplayName() + " is " + asVerb + " " + akItem.GetName() + ", the nearest thing they know to " + asAsked + ".", akActor, recipient)
 EndFunction
 
 Function DispatchToOrchestrator(Actor akActor, Form itemForm, ObjectReference workstation, string workstationType, string actionVerb, Actor akRecipient, int itemCount, string originalName)
-    {Shared tail of the three entry points: reports a traveler, a missing item or
-    a missing workstation, else starts the craft. Failures use RegisterEvent, NOT
-    DirectNarration: a forced response re-enters action selection and the NPC
-    retries the same failed craft in a loop.}
+    {CraftItem's dispatch (_DispatchCraft with no note); kept for a saved call.}
+    _DispatchCraft(akActor, itemForm, workstation, workstationType, actionVerb, akRecipient, itemCount, originalName, "")
+EndFunction
+
+bool Function _DispatchCraft(Actor akActor, Form itemForm, ObjectReference workstation, string workstationType, string actionVerb, Actor akRecipient, int itemCount, string originalName, string asFailNote)
+    {Shared tail of the three entry points: reports a traveler, a missing item
+    (with asFailNote appended) or a missing workstation, else starts the craft;
+    true when it started. Failures use RegisterEvent, NOT DirectNarration: a
+    forced response re-enters action selection and the NPC retries the same
+    failed craft in a loop.}
 
     Actor recipient = akRecipient
     if !recipient
@@ -231,15 +279,15 @@ Function DispatchToOrchestrator(Actor akActor, Form itemForm, ObjectReference wo
     ; alias package. (Travel start cancels an in-flight craft; this is the reverse.)
     if SeverActionsNativeExt2.Travel_IsTravelingByActor(akActor)
         SkyrimNetApi.RegisterEvent("craft_failed", akActor.GetDisplayName() + " is traveling and cannot stop to work right now.", akActor, recipient)
-        return
+        return false
     endif
 
     if !itemForm
         if recipientIsPlayer
             Debug.Notification(SeverActionsNativeExt2.Native_L10nFmt("crafting.cannotCraft", ("" + originalName)))
         endif
-        SkyrimNetApi.RegisterEvent("craft_failed", akActor.GetDisplayName() + " doesn't know how to make " + originalName + ".", akActor, recipient)
-        return
+        SkyrimNetApi.RegisterEvent("craft_failed", akActor.GetDisplayName() + " doesn't know how to make " + originalName + "." + asFailNote, akActor, recipient)
+        return false
     endif
 
     if !workstation
@@ -247,7 +295,7 @@ Function DispatchToOrchestrator(Actor akActor, Form itemForm, ObjectReference wo
             Debug.Notification(SeverActionsNativeExt2.Native_L10nFmt("crafting.noWorkstationNearby", ("" + workstationType)))
         endif
         SkyrimNetApi.RegisterEvent("craft_failed", akActor.GetDisplayName() + " can't find a " + workstationType + " nearby.", akActor, recipient)
-        return
+        return false
     endif
 
     int handle = SeverActionsNativeExt.Craft_Begin(akActor, itemForm, workstation, akRecipient, itemCount, workstationType, actionVerb)
@@ -258,10 +306,11 @@ Function DispatchToOrchestrator(Actor akActor, Form itemForm, ObjectReference wo
             Debug.Notification(SeverActionsNativeExt2.Native_L10nFmt("crafting.cantStartTask", ("" + akActor.GetDisplayName())))
         endif
         SkyrimNetApi.RegisterEvent("craft_failed", akActor.GetDisplayName() + " is unable to begin " + actionVerb + " " + itemForm.GetName() + " right now.", akActor, recipient)
-        return
+        return false
     endif
 
     Debug.Trace("SeverActions_Crafting: dispatched handle=" + handle + " for " + itemForm.GetName() + " on " + akActor.GetDisplayName())
+    return true
 EndFunction
 
 ; DEFERRED COMMISSIONS (CommissionItem / CollectCommission)

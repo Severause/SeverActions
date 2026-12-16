@@ -9,7 +9,9 @@ Scriptname SeverActions_Init extends ReferenceAlias
 ; === Initialization ===
 
 ; K0: bumped together with the DLL's KernelSession::kAbiVersion whenever a native's signature or
-; meaning changes in a way an older pex must not run against. 61: RegisterFollower sets up a recruit through Follower_RecruitTrack
+; meaning changes in a way an older pex must not run against. 63: Crafting's CookMeal and BrewPotion ask Craft_ClosestDish,
+; Craft_SuggestDishes, Craft_ClosestPotion and Craft_SuggestPotions, which an older DLL does not register. 62: Loot's WriteLetter asks Letter_BeginWriting, which an older
+; DLL does not register (unbound, the action would do nothing). 61: RegisterFollower sets up a recruit through Follower_RecruitTrack
 ; and Follower_RecruitAI, which an older DLL does not register (unbound, a recruit gets no roster row or follower factions).
 ; 60: FollowerManager times its orders with Kernel_TimeBegin,
 ; Kernel_TimeMark and Kernel_TimeEnd and clears and repairs vanilla follower state through Follower_DialogueFollowerAliasIds and
@@ -64,7 +66,7 @@ Scriptname SeverActions_Init extends ReferenceAlias
 ; would strip Devious Devices). 31: Familiarity calls Familiarity_SetBlurb
 ; and Familiarity_ImportBlurb, which an older DLL does not register (unbound, every reputation impression
 ; would be dropped), and CompanionMind calls Bond_NoteSources.
-Int Property KERNEL_ABI = 61 AutoReadOnly
+Int Property KERNEL_ABI = 63 AutoReadOnly
 
 Event OnInit()
     Debug.Trace("[SeverActions] OnInit - First time initialization")

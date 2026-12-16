@@ -238,6 +238,12 @@ Int Function BuildPreset(Actor akActor, Int presetIdx, Form[] items, String pres
     {Fill preset presetIdx (0-7) from items (at most 32 kept) and store its
      name and item count. Re-applies it only when it was the active preset;
      otherwise call ApplyPresetBySlot. Returns the count committed, or -1.}
+    Return BuildPresetInternal(akActor, presetIdx, items, presetName, False)
+EndFunction
+
+Int Function BuildPresetInternal(Actor akActor, Int presetIdx, Form[] items, String presetName, Bool fromWardrobe)
+    ; Keep the original four-argument entry point for existing callers.
+    ; Wardrobe owns its single refresh after any follow-up apply.
     if !akActor || presetIdx < 0 || presetIdx >= 8
         return -1
     endif
@@ -485,8 +491,12 @@ Int Function BuildPreset(Actor akActor, Int presetIdx, Form[] items, String pres
     SeverActionsNative.Native_OutfitSlot_SetPresetName(akActor, presetIdx, normalizedName)
     SeverActionsNative.Native_OutfitSlot_SetPresetItemCount(akActor, presetIdx, committed)
 
-    ; Mirror the COMMITTED slice to the legacy stores (a migration backup).
-    MirrorPresetToLegacyStores(akActor, normalizedName, committedItems, committed)
+    ; Wardrobe already wrote OTFT and StorageUtil before calling this function.
+    ; Writing the same list again would turn the working slot into a manual save.
+    ; Always mirror a shortened list and saves made by other callers.
+    If !fromWardrobe || committed != count
+        MirrorPresetToLegacyStores(akActor, normalizedName, committedItems, committed)
+    EndIf
 
     ; End the owned suspend before the re-apply, which takes its own (one owner
     ; per actor). After an active preset's cleanup, keep a 2 s grace for the
@@ -508,9 +518,9 @@ Int Function BuildPreset(Actor akActor, Int presetIdx, Form[] items, String pres
         SeverActionsNativeExt2.Native_Outfit_ReleaseDefaultOutfitSuppression(akActor)
     endif
 
-    ; Refresh the Outfits page: the frontend's 1 s post-save refresh fires
-    ; before this returns (2+ s with the re-apply) and would show stale counts.
-    SeverActionsNative.Magelight_RefreshPage("outfits")
+    If !fromWardrobe
+        SeverActionsNative.Magelight_RefreshPage("outfits")
+    EndIf
 
     return committed
 EndFunction

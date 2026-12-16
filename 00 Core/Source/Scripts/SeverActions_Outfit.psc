@@ -3227,6 +3227,23 @@ Actor Function ResolvePrismaActor(Form akSender, String asName)
     Return SeverActionsNative.FindActorByName(asName)
 EndFunction
 
+; The menu sends a ticket in numArg. The sign preserves the legacy Equip
+; flag on saves. Older DLLs send 0 or 1 and do their own refreshes.
+; A receipt only says the handler returned. The UI reads the actual gear.
+Function FinishWardrobeRequest(Actor akActor, Float numArg, Bool rosterSent = False)
+    Int ticket = numArg as Int
+    If ticket < 0
+        ticket = -ticket
+    EndIf
+    If ticket < 2 || !akActor
+        Return
+    EndIf
+    If !rosterSent
+        SeverActionsNative.Magelight_RefreshPage("outfits")
+    EndIf
+    SeverActionsNative.Magelight_RefreshPage("outfitdone|" + akActor.GetFormID() + "|" + ticket)
+EndFunction
+
 Event OnPrismaSnapshot(String eventName, String strArg, Float numArg, Form sender)
     Int pipePos = StringUtil.Find(strArg, "|")
     If pipePos < 0
@@ -3237,6 +3254,7 @@ Event OnPrismaSnapshot(String eventName, String strArg, Float numArg, Form sende
         Return
     EndIf
     SnapshotLockedOutfit(akActor)
+    FinishWardrobeRequest(akActor, numArg)
     Debug.Trace("[SeverActions_Outfit] PrismaSnapshot: Synced lock for " + akActor.GetDisplayName())
 EndEvent
 
@@ -3287,7 +3305,7 @@ Event OnPrismaBuilderSavePreset(String eventName, String strArg, Float numArg, F
     {Fired by the buildOutfitSavePreset C++ action; strArg
      "actorName|presetName". Copies the preset from OutfitDataStore to the
      legacy mirror AND registers it in the slot system so FindPresetIndexByName
-     resolves it. numArg 1.0 = applyAfter (the wardrobe's Equip button): wear
+     resolves it. Positive numArg = applyAfter (the wardrobe's Equip button): wear
      the slot preset once BuildPreset has made it.}
     SeverActionsNative.Native_OutfitSlot_Log("OnPrismaBuilderSavePreset: ENTRY strArg='" + strArg + "' numArg=" + numArg)
     Int pipePos = StringUtil.Find(strArg, "|")
@@ -3352,6 +3370,7 @@ Event OnPrismaBuilderSavePreset(String eventName, String strArg, Float numArg, F
     ; the wardrobe's own apply: never by name (the fuzzy tier), never the
     ; legacy path - no slot preset, no apply.
     Bool applyAfter = numArg > 0.5
+    Bool rosterSent = False
     SeverActions_OutfitSlot slotSys = GetSlotScript()
     SeverActionsNative.Native_OutfitSlot_Log("OnPrismaBuilderSavePreset: pre-slot-gate slotSys=" + slotSys + " presetItems.Length=" + itemsLen)
     If slotSys
@@ -3375,7 +3394,8 @@ Event OnPrismaBuilderSavePreset(String eventName, String strArg, Float numArg, F
                     applyNow = true
                 EndIf
             EndIf
-            Int committed = slotSys.BuildPreset(akActor, targetIdx, presetItems, presetName)
+            ; Wait until both the chest and active preset are final before publishing.
+            Int committed = slotSys.BuildPresetInternal(akActor, targetIdx, presetItems, presetName, True)
             If applyAfter && committed <= 0 && SeverActionsNativeExt2.Native_Outfit_IsSystemEnabled() && !SeverActionsNative.Native_GetOutfitExcluded(akActor)
                 ; Nothing saved to wear: HOLD the active preset so the Equip's
                 ; pieces stay on (see the no-free-index branch below). If the
@@ -3417,12 +3437,14 @@ Event OnPrismaBuilderSavePreset(String eventName, String strArg, Float numArg, F
                 ElseIf activeNow < 0
                     SeverActionsNative.Native_Outfit_SetActivePreset(akActor, "")
                 EndIf
-                ; A committed worn change: rebaseline any preview session and
-                ; redraw the Outfits page (BuildPreset's refresh ran before
-                ; this apply and still showed the old preset active).
                 Utility.WaitMenuMode(0.2)
                 SeverActionsNativeExt.Native_Preview_NotifyWornChanged(akActor)
+            EndIf
+            If committed > 0
+                ; Includes legacy calls without a completion ticket. On failure
+                ; FinishWardrobeRequest still refreshes tagged requests.
                 SeverActionsNative.Magelight_RefreshPage("outfits")
+                rosterSent = True
             EndIf
         Else
             SeverActionsNative.Native_OutfitSlot_Log("OnPrismaBuilderSavePreset: No free slot index for " + akActor.GetDisplayName() + " '" + presetName + "' (all 8 full) applyAfter=" + applyAfter)
@@ -3446,6 +3468,7 @@ Event OnPrismaBuilderSavePreset(String eventName, String strArg, Float numArg, F
         SeverActionsNative.Native_OutfitSlot_Log("OnPrismaBuilderSavePreset: SKIPPED slot registration - slotSys is None")
     EndIf
 
+    FinishWardrobeRequest(akActor, numArg, rosterSent)
     Debug.Trace("[SeverActions_Outfit] PrismaBuilderSavePreset: Synced preset '" + presetName + "' for " + akActor.GetDisplayName())
 EndEvent
 
@@ -3652,6 +3675,7 @@ Event OnPrismaClearLock(String eventName, String strArg, Float numArg, Form send
         Return
     EndIf
     ClearLockedOutfit(akActor)
+    FinishWardrobeRequest(akActor, numArg)
     Debug.Trace("[SeverActions_Outfit] PrismaClearLock: Cleared lock for " + akActor.GetDisplayName())
 EndEvent
 
@@ -3757,6 +3781,7 @@ Event OnPrismaApplyPresetV2(String eventName, String strArg, Float numArg, Form 
     EndIf
     SeverActionsNative.Native_OutfitSlot_Log("OnPrismaApplyPresetV2: Calling _ApplyOutfitPresetResolved('" + akActor.GetDisplayName() + "', '" + presetName + "')")
     _ApplyOutfitPresetResolved(akActor, presetName)
+    FinishWardrobeRequest(akActor, numArg)
 EndEvent
 
 Event OnPrismaDeletePreset(String eventName, String strArg, Float numArg, Form sender)

@@ -84,6 +84,8 @@ load and new game by SeverActions_Mod_Items stage 0.}
     RegisterForModEvent("SeverActions_CombatSpoils", "OnCombatSpoils")
     ; The items module's verb event (M-V, DR16): see OnVerb_Items.
     RegisterForModEvent("SeverActions_Verb_Items", "OnVerb_Items")
+    ; Sent by the DLL when a WriteLetter letter is written; no other script on the quest may register this name.
+    RegisterForModEvent("SeverActions_LetterWritten", "OnLetterWritten")
     Debug.Trace("[SeverActions_Loot] Registered for diary selection events")
 EndFunction
 
@@ -704,6 +706,45 @@ Function GiveItemForm_Execute(Actor akActor, Actor akTarget, Form akItem, Int ai
     endif
     ResetToDefaultIdle(akActor)
 EndFunction
+
+; =============================================================================
+; WRITE LETTER - the speaker writes a letter by hand and gives it away
+; =============================================================================
+
+Function WriteLetter_Execute(Actor akActor, Actor akTarget, String asMatter, String asPaper = "")
+{WriteLetter action: akActor writes asMatter down as a letter for akTarget (asPaper holding "official":
+ a writ on fine paper). The DLL has it written; OnLetterWritten hands the note over.}
+    If !akActor || !akTarget || akActor == akTarget || asMatter == ""
+        Return
+    EndIf
+    If !SeverActionsNativeExt2.Letter_BeginWriting(akActor, akTarget, asMatter, asPaper)
+        Debug.Trace("[SeverActions_Loot] WriteLetter refused for " + akActor.GetDisplayName() + " (writing or just wrote one, someone dead, or no matter)")
+    EndIf
+EndFunction
+
+Event OnLetterWritten(String eventName, String strArg, Float numArg, Form sender)
+{The DLL: the letter sender was writing is in their inventory. strArg = "<note>|<recipient>", FormIDs as
+ signed decimals. Hands it over: with the give animation when the writer is free and within reach, since
+ the action's gates passed a while ago, else without a gesture.}
+    Actor writer = sender as Actor
+    Int bar = StringUtil.Find(strArg, "|")
+    If !writer || bar < 1
+        Return
+    EndIf
+    Form note = Game.GetFormEx(StringUtil.Substring(strArg, 0, bar) as Int)
+    Actor reader = Game.GetFormEx(StringUtil.Substring(strArg, bar + 1) as Int) as Actor
+    If !note || !reader
+        Return
+    EndIf
+    Bool byHand = writer.Is3DLoaded() && reader.Is3DLoaded() && !writer.IsDead() && !writer.IsInCombat() \
+        && !writer.IsBleedingOut() && writer.GetDistance(reader) <= 600.0 \
+        && !SeverActionsNative.Native_IsActorInScene(writer) && !SeverActionsNative.Native_Outfit_IsInAnimationScene(writer)
+    If byHand
+        GiveItemForm_Execute(writer, reader, note, 1)
+    Else
+        writer.RemoveItem(note, 1, reader != Game.GetPlayer(), reader)
+    EndIf
+EndEvent
 
 ; =============================================================================
 ; TRANSACTION HELPERS - moved to SeverActions_Currency (P5b). Safe-exit stubs

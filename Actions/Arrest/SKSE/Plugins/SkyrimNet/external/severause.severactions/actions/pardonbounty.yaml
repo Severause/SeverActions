@@ -1,0 +1,66 @@
+customCategory: arrest
+name: PardonBounty
+description: "Use when the speaker, a jarl or steward, decides in this line to pardon {{ player.name }}'s bounty in their own hold (a false accusation set right, a favor, the court's word): the charge is struck from the books and the hold's guards stand down. Not for a promise to look into it, telling {{ player.name }} to pay a guard, or another person's bounty (PayNpcBountyToGuard)."
+questEditorId: SeverActions
+scriptName: SeverActions_ArrestPlayer
+executionFunctionName: PardonBounty_Execute
+parameterMapping:
+  - type: speaker
+    name: akAuthority
+    description: the jarl or steward granting the pardon
+enabled: true
+eligibilityRules:
+  - conditions:
+      - decoratorName: "is_in_combat"
+        arguments: ["currentActor"]
+        comparisonOperator: "=="
+        expectedValue: false
+    logicalOperator: "AND"
+    required: true
+  - conditions:
+      - decoratorName: "is_busy"
+        arguments: ["currentActor"]
+        comparisonOperator: "=="
+        expectedValue: false
+    logicalOperator: "AND"
+    required: true
+  # A jarl or steward: the court pardons, a guard only arrests. Hex FormID strings take the FormID path, which needs
+  # no po3 Tweaks (see craftitem.yaml): JobJarlFaction 0x00050920, JobStewardFaction 0x00050922 (Skyrim.esm).
+  - conditions:
+      - decoratorName: is_in_faction
+        arguments:
+          - currentActor
+          - "0x00050920"
+        comparisonOperator: ==
+        expectedValue: true
+      - decoratorName: is_in_faction
+        arguments:
+          - currentActor
+          - "0x00050922"
+        comparisonOperator: ==
+        expectedValue: true
+    logicalOperator: "OR"
+    required: true
+  # The player has a bounty in the speaker's hold. Custom decorator, so a STRING compare: "" = none.
+  - conditions:
+      - decoratorName: "tracked_bounty"
+        arguments: ["currentActor"]
+        comparisonOperator: "!="
+        expectedValue: ""
+    logicalOperator: "AND"
+    required: true
+  - conditions:
+      - decoratorName: "sever_in_scene"
+        arguments: ["currentActor"]
+        comparisonOperator: "=="
+        expectedValue: ""
+    logicalOperator: "AND"
+    required: true
+  - conditions:
+      # A bound captive cannot act - see the is_kidnap_victim bullet in CLAUDE.md.
+      - decoratorName: "is_kidnap_victim"
+        arguments: ["currentActor"]
+        comparisonOperator: "=="
+        expectedValue: ""
+    logicalOperator: "AND"
+    required: true

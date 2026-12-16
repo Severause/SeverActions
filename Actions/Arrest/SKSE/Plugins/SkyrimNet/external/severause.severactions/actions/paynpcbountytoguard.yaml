@@ -1,6 +1,6 @@
 customCategory: arrest
 name: PayNpcBountyToGuard
-description: "Use when {{ player.name }} pays to clear another person's bounty in this hold (a follower, a fence, anyone on the hold's wanted list) and the speaker takes the coin now. The gold comes from {{ player.name }} and the charge is wiped; the wanted person need not be here. It does not free someone already in a cell (FreeFromJail). Not for an offer to pay later, or for {{ player.name }}'s own bounty (ArrestPlayer). A bounty is settled only this way, never through Economy."
+description: "Use when {{ player.name }} pays to clear another person's bounty in this hold (a follower, a fence, anyone on the hold's wanted list) and the speaker takes the coin now. The gold comes from {{ player.name }} and the charge is wiped; the wanted person need not be here. It does not free someone already in a cell (FreeFromJail). Not for an offer to pay later, or for {{ player.name }}'s own bounty (ArrestPlayer; a jarl or steward pardoning it: PardonBounty). A bounty is settled only this way, never through Economy."
 questEditorId: SeverActions
 scriptName: SeverActions_ArrestBounty
 executionFunctionName: PayNpcBountyToGuard_Internal

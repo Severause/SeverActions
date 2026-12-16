@@ -871,6 +871,20 @@ Int Function Craft_CancelByActor(Actor akActor) Global Native
 {Cancel every live crafting session for this actor (travel-start disengage);
  returns how many. TermCancelled still fires, so the Papyrus cleanup runs.}
 
+Form Function Craft_ClosestDish(String asName) Global Native
+{CookMeal's fallback after FindCookingRecipe: the one dish whose name shares the
+ most words with asName, or None when no dish clearly wins.}
+
+String Function Craft_SuggestDishes(String asName, Int aiCount) Global Native
+{Up to aiCount (at most 10) real dish names nearest asName, joined with ", ".}
+
+Potion Function Craft_ClosestPotion(String asName) Global Native
+{BrewPotion's fallback after FindPotion: the one potion whose name shares the
+ most words with asName, or None when no potion clearly wins.}
+
+String Function Craft_SuggestPotions(String asName, Int aiCount) Global Native
+{Up to aiCount (at most 10) real potion names nearest asName, joined with ", ".}
+
 Form Function Craft_FindClothing(String asName) Global Native
 {The plain clothing a tailor can make by this name (exact name first, then the
  nearest), or None.}
@@ -1063,8 +1077,9 @@ String Function Camp_ConsentTally(Actor akActor) Global Native
 
 Actor[] Function Sched_GetTransitionDue(Float afGameHour, Float afWorkStart, Float afWorkEnd, Float afPlayStart, Float afPlayEnd) Global Native
 {Every NPC due this pass: a home/work/relax transition (a relax-only NPC included), a registered follower still
- holding a schedule alias, an on-shift guard due its reinforce, an orphaned alias hold, or a held NPC in a hold the
- schedule yields to (Sched_HoldYield). An NPC with no schedule alias whose block the reconcile already noted
+ holding a schedule alias or a guard seat, an on-shift guard due its reinforce, an orphaned alias hold, a held NPC in
+ a hold the schedule yields to (Sched_HoldYield), or a guard seat held outside work hours. An NPC with no schedule
+ alias and no guard seat whose block the reconcile already noted
  (Sched_NoteHold: a journey, a follow, a wait, a teammate, a framework seat, a yield that is not an arrest's) is left
  out while what _SchedHoldBlock reads is unchanged, and is returned again within ten passes. The caller passes the
  four schedule window rows it reads with Settings_GetFloat; per-NPC work-hour overrides are read natively, as
@@ -1788,6 +1803,12 @@ String Function Magelight_SelectedDiaryPart(Int part) Global Native
 String Function Letter_PackText(String asText, Bool abOneLine = False) Global Native
 {asText with each line break as a mark Letter_DeliverToCourier turns back (a space when abOneLine, for a title) and
  each tab as a space. Packing a packed text changes nothing.}
+
+Bool Function Letter_BeginWriting(Actor akWriter, Actor akRecipient, String asMatter, String asPaper = "") Global Native
+{akWriter starts writing asMatter down as a letter for akRecipient (asPaper holding "official": fine paper and a
+ formal register). False, and nothing happens, when either is dead, asMatter is empty, or akWriter already writes
+ one or has just handed one over. The finished note comes
+ with the SeverActions_LetterWritten ModEvent: sender = akWriter, strArg = "<note>|<recipient>", FormIDs as signed decimals.}
 
 Bool Function Letter_DropIfMoot(Actor akSender, String asReason) Global Native
 {True when a waiting letter is no longer worth carrying: a raise letter whose ask is settled or is an

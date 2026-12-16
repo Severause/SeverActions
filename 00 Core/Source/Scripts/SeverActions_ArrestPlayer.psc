@@ -883,6 +883,59 @@ Function ClearPlayerConfrontationState()
     SeverActionsNativeExt2.Chrono_Cancel("SeverActions_Tick_ArrestPlayer")
 EndFunction
 
+; ===== PARDON =====
+
+Bool Function PardonBounty_Execute(Actor akAuthority)
+    {pardonbounty.yaml: a jarl or steward pardons the player's bounty in their own hold. Clears the tracked bounty
+     and the hold's vanilla crime gold, and ends a guard's confrontation over that hold's bounty. False with no
+     hold, no bounty there, or while the player fights that hold's guards over an arrest.}
+
+    If !ArrestScript || !akAuthority
+        Return false
+    EndIf
+    Faction crimeFaction = ArrestScript.GetCrimeFactionForGuard(akAuthority)
+    If !crimeFaction
+        ArrestScript.DebugMsg("PardonBounty: no hold for " + akAuthority.GetDisplayName())
+        Return false
+    EndIf
+    ; The resist fight hands its vanilla crime gold back to tracked when it ends; a pardon mid-fight would not hold.
+    If ResistArrestFaction == crimeFaction
+        ArrestScript.DebugMsg("PardonBounty: refused while the player resists arrest in this hold")
+        Return false
+    EndIf
+
+    Int tracked = 0
+    If ArrestScript.BountyScript
+        tracked = ArrestScript.BountyScript.GetTrackedBounty(crimeFaction)
+    EndIf
+    Int vanilla = crimeFaction.GetCrimeGold()
+    If tracked <= 0 && vanilla <= 0
+        ArrestScript.DebugMsg("PardonBounty: the player has no bounty in this hold")
+        Return false
+    EndIf
+
+    ; A guard confronting the player over this hold's bounty stands down with it.
+    If ConfrontingGuard && ConfrontingFaction == crimeFaction
+        StopPersuasionFollow()
+        ClearPlayerConfrontationState()
+    EndIf
+
+    If ArrestScript.BountyScript
+        ArrestScript.BountyScript.ClearTrackedBounty(crimeFaction)
+    EndIf
+    crimeFaction.SetCrimeGold(0)
+    crimeFaction.SetCrimeGoldViolent(0)
+
+    Actor player = Game.GetPlayer()
+    String holdName = ArrestScript.GetHoldNameForGuard(akAuthority)
+    Int total = tracked + vanilla   ; separate pools: the tracked bounty moves into crime gold only at a vanilla arrest
+    String eventMsg = akAuthority.GetDisplayName() + " pardoned " + player.GetDisplayName() + "'s " + total + " gold bounty in " + holdName + "."
+    SkyrimNetApi.RegisterPersistentEvent(eventMsg, akAuthority, player)
+    Debug.Notification(SeverActionsNativeExt2.Native_L10n("arrestplayer.bountyPardoned"))
+    ArrestScript.DebugMsg("PardonBounty: " + eventMsg + " (tracked " + tracked + ", vanilla " + vanilla + ")")
+    Return true
+EndFunction
+
 ; ===== PUBLIC QUERIES =====
 
 Bool Function IsPlayerInConfrontation()

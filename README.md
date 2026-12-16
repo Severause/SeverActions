@@ -6,12 +6,12 @@
 </p>
 
 <p align="center">
-  <code>130 Actions</code> &nbsp;&middot;&nbsp; <code>83 Prompt Templates</code>
+  <code>132 Actions</code> &nbsp;&middot;&nbsp; <code>83 Prompt Templates</code>
 </p>
 
 <p align="center">
   <code>Skyrim SE &middot; AE &middot; VR</code> &nbsp;&middot;&nbsp; <code>SkyrimNet 0.25+</code> &nbsp;&middot;&nbsp;
-  <code>Magelight UI 1.11 included</code>
+  <code>Magelight UI 1.12 included</code>
 </p>
 
 <p align="center">
@@ -33,6 +33,17 @@
 ---
 
 ## What's new in 4.9
+
+**4.9.4 Pen and Pardon**
+
+- **NPCs write you letters on the spot**: safe-conduct from a jarl, terms from a merchant, an introduction from a
+  friend, in their own voice. A letter you keep stays that letter.
+- **A jarl or steward can pardon your bounty** in their hold once you talk the court round.
+- **A clearer Enterprises ledger**: gold ready to collect, results by hold, a forecast, court tax explained, and the
+  new panes in French, German, Russian and Japanese.
+- **Bodyguards come off duty when their shift ends**, and Clear Packages clears SeverActions' own holds.
+- **And more**: NPCs cook the nearest real dish, faster menus, Bio Blocks clickable in VR, and no crash when
+  SkyrimNet isn't loaded.
 
 **4.9.3 Hired Hands**
 
@@ -118,7 +129,7 @@ nothing.
 
 | Installer option | Ticked by default | Actions | What NPCs can do |
 |---|:---:|---:|---|
-| **Basic Actions** | Yes | 18 | Tag along with you without joining your party (and stop), pick up, use (eat or drink), give, take or bring items, search and loot containers and corpses, read books aloud, cast spells, teach you a spell or learn one from you, teach you a Shout (one Word of Power per lesson), and hand you a house or business |
+| **Basic Actions** | Yes | 18 | Tag along with you without joining your party (and stop), pick up, use (eat or drink), give, take or bring items, search and loot containers and corpses, read books aloud, write out a letter or writ and hand it over, cast spells, teach you a spell or learn one from you, teach you a Shout (one Word of Power per lesson), and hand you a house or business |
 | **Travel Actions** | Yes | 3 | Travel to a named place, a direction (outside, upstairs), a nearby feature (the bar, the forge) or one of your markers; change pace on the way, or call the trip off |
 | **Combat Actions** | Yes | 5 | Attack someone, call off a fight, or yield; with the outlaw truce on, an outlaw who stopped you at their camp lets you pass or turns the camp on you |
 | **Brawl Actions** | Yes | 4 | Non-lethal fist fights between you and an NPC, or between two NPCs: challenge, accept, decline, forfeit. Weapons and spells are taken away for the fight and given back after |
@@ -344,7 +355,7 @@ the game (people, places, items, quests) appear as the game shows them.
 | | |
 |---|---|
 | **Required** | Skyrim SE 1.5.97, AE 1.6.x or 1.7.x, or Skyrim VR 1.4.15 · SKSE64 (2.3.0 or newer on 1.7.x), or SKSEVR on VR · Address Library for SKSE Plugins (the VR Address Library on VR) · [SkyrimNet](https://www.nexusmods.com/skyrimspecialedition/mods/148913) 0.25 (beta 25) or newer · PapyrusUtil · the latest Microsoft Visual C++ Redistributable 2015-2022 (x64), which the menu needs |
-| **Included** | Magelight UI 1.11.0, which draws the menu, popups and quick wheel, and Phantasm 1.3.0, which draws the Outfits mirror, the item view and the automatic faces; both always install with the core · Sever's Hearth, the camp system, on its own installer page |
+| **Included** | Magelight UI 1.12.5, which draws the menu, popups and quick wheel, and Phantasm 1.3.4, which draws the Outfits mirror, the item view and the automatic faces; both always install with the core · Sever's Hearth, the camp system, on its own installer page |
 | **Recommended** | SkyUI, only for the MCM |
 | **Optional** | See [Compatibility](#compatibility) |
 | **No longer needed** | PrismaUI and UIExtensions. Papyrus MessageBox is optional now, only a fallback for when one of SeverActions' own popups can't open |

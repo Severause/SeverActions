@@ -1,6 +1,6 @@
 customCategory: items
 name: GiveItem
-description: "Use when the speaker hands items from their own pack (or, for a merchant, their shop stock) to someone in this line, holding them out or agreeing to a request for them: a gift, a loan, a draught pressed into a friend's hand. One call can hand out several. Not for an offer or promise for later, 'I could give you…', or selling (Economy). A courier's letter is handed over by itself; no action. If a receiver owes the speaker on an open tab, the items' value is added to it."
+description: "Use when the speaker hands items from their own pack (or, for a merchant, their shop stock) to someone in this line, holding them out or agreeing to a request for them: a gift, a loan, a draught pressed into a friend's hand. One call can hand out several. Not for an offer or promise for later, 'I could give you…', or selling (Economy). A courier's letter is handed over by itself; no action. If a receiver owes the speaker on an open tab, the items' value is added to it. Not for showing: an intent to show an item or let someone look at it, while it stays in the speaker's own hands, is no action."
 questEditorId: SeverActions
 scriptName: SeverActions_Loot
 executionFunctionName: GiveItem_Execute

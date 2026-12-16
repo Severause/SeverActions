@@ -4979,7 +4979,10 @@ Function AttendNPC(Actor akActor, Actor akProtectee, String asRole)
     StorageUtil.SetIntValue(akActor, KEY_LAST_SCHEDULED_TYPE, -99)
     If DetermineScheduleTypeFor(akActor) == SCHEDULE_WORK
         If SchedSystemActive()
-            ReconcileSchedAliasesFor(akActor)   ; fills WORK alias + guard assist
+            ; A teammate with no home is not scheduled (_NoteHomelessTeammate).
+            If !(akActor.IsPlayerTeammate() && GetAssignedHome(akActor) == "")
+                ReconcileSchedAliasesFor(akActor)   ; fills WORK alias + guard assist
+            EndIf
         Else
             ApplyWorkSandbox(akActor)   ; picks WorkGuard via GetActiveWorkPackage
         EndIf
@@ -6205,6 +6208,26 @@ Bool Function HoldsAnySchedAlias(Actor akActor)
         || SeverActionsNativeExt.Native_GetSchedAliasIndex(akActor, SCHEDULE_PLAY) >= 0
 EndFunction
 
+Bool Function _HoldsScheduleSeat(Actor akActor)
+    {HoldsAnySchedAlias, or a guard pool seat by its recorded index: every seat the schedule fills and must take off.}
+    Return HoldsAnySchedAlias(akActor) || SeverActionsNativeExt.Native_GetGuardAliasIndex(akActor) >= 0
+EndFunction
+
+Function _NoteHomelessTeammate(Actor akActor)
+    {A teammate with no home is not scheduled, and the ticks skip them. A seat they hold anyway (filled before they
+     became one) comes off here.}
+    If _HoldsScheduleSeat(akActor)
+        EmptyAllSchedAliases(akActor)
+        If akActor.GetAV("WaitingForPlayer") == 2.0
+            akActor.SetAV("WaitingForPlayer", 0)
+        EndIf
+        StorageUtil.SetIntValue(akActor, KEY_LAST_SCHEDULED_TYPE, -99)
+        akActor.EvaluatePackage()
+        DebugMsg("SchedAlias: released the schedule seats of home-less teammate " + akActor.GetDisplayName())
+    EndIf
+    _NoteSchedHold(akActor, SCHED_HOLD_TEAMMATE_NO_HOME)
+EndFunction
+
 Bool Function IsSchedAliasContentValid(Actor akActor, Int aiType)
     {True if the alias at the recorded index still holds this actor. No pool scan
      (ticks call it per NPC); outside drift is SweepSchedAliasesOnLoad's to repair.}
@@ -6303,15 +6326,14 @@ Function _FreeGuardAlias(Actor akActor)
     Int idx = SeverActionsNativeExt.Native_GetGuardAliasIndex(akActor)
     If idx >= 0
         ReferenceAlias al = GetGuardAlias(idx)
+        SeverActionsNativeExt.Native_SetGuardAliasIndex(akActor, -1)
         If al && al.GetReference() == akActor
             al.Clear()
+            Return
         EndIf
-        ; Drop the index even if stale; SweepGuardAliasesOnLoad cross-checks the pool.
-        SeverActionsNativeExt.Native_SetGuardAliasIndex(akActor, -1)
-        Return
     EndIf
-    ; No index (e.g. ClearFollowerData ran first on a dismiss): clear every seat the
-    ; pool says holds them, so a filled alias can't keep the retainer shadowing their charge.
+    ; No index, or one naming a seat they are not in: clear every seat the pool says holds them, so a filled
+    ; alias can't keep the retainer shadowing their charge.
     Int[] held = SeverActionsNativeExt2.Pool_FilledIndices(GetGuardQuest(), akActor)
     Int k = 0
     While k < held.Length
@@ -6581,8 +6603,8 @@ EndFunction
 
 Function _EmptyExtraSchedAliases(Actor akActor, Int aiKeep)
     {The steady state's half of a transition: empties any schedule alias akActor holds of a type other than aiKeep (-1
-     empties all). SendHome, the Apply*Home paths and a scene restore can fill HOME at any hour. By recorded index
-     only, so the guard seat goes only with a WORK alias that is held while WORK is not the type kept.}
+     empties all). SendHome, the Apply*Home paths and a scene restore can fill HOME at any hour. By recorded index;
+     a guard seat goes whenever WORK is not the type kept, with or without a WORK alias behind it.}
     Bool emptied = false
     Int t = 0
     While t < 3
@@ -6592,6 +6614,10 @@ Function _EmptyExtraSchedAliases(Actor akActor, Int aiKeep)
         EndIf
         t += 1
     EndWhile
+    If aiKeep != SCHEDULE_WORK && SeverActionsNativeExt.Native_GetGuardAliasIndex(akActor) >= 0
+        _FreeGuardAlias(akActor)
+        emptied = true
+    EndIf
     If emptied
         akActor.EvaluatePackage()
         DebugMsg("SchedAlias: " + akActor.GetDisplayName() + " held another schedule alias - kept " + GetSchedTypeName(aiKeep))
@@ -6607,7 +6633,7 @@ Function YieldSchedule(Actor akActor)
     If !akActor
         Return
     EndIf
-    If HoldsAnySchedAlias(akActor)
+    If _HoldsScheduleSeat(akActor)
         EmptyAllSchedAliases(akActor)
         akActor.EvaluatePackage()
     ElseIf _DropSchedOverrides(akActor)
@@ -6717,8 +6743,8 @@ Bool Function FillSchedAlias(Actor akActor, Int aiType, Bool abParkTeammate = fa
 EndFunction
 
 Function EmptySchedAlias(Actor akActor, Int aiType)
-    {Releases the NPC's alias of this type (index check only, no pool scan) and
-     strips the fill-time assists. No EvaluatePackage (the caller batches it).
+    {Releases the NPC's alias of this type (index check only, no pool scan; WORK also frees the guard pool seat,
+     searching the pool when no index is recorded or it is stale) and strips the fill-time assists. No EvaluatePackage (the caller batches it).
      Without an alias only the V2 assist (and, for WORK, the guard alias and the guard-duty
      override) comes off.}
     If !akActor
@@ -6772,7 +6798,7 @@ EndFunction
 
 Int Function ReconcileSchedAliasesFor(Actor akActor)
     {The per-NPC schedule function (post-migration). Picks the one desired alias type from the hour and the
-     assignments, empties every other type, fills it, and records the transition in KEY_LAST_SCHEDULED_TYPE. Returns
+     assignments, fills it, empties every other type, and records the transition in KEY_LAST_SCHEDULED_TYPE. Returns
      that type: SCHEDULE_HOME/WORK/PLAY; -1 released to her own AI (a home-less NPC outside her work and relax hours);
      -99 while _SchedHoldBlock says SA must hold nothing (every alias emptied, the reason noted).}
     If !akActor || akActor.IsDeleted()
@@ -6784,7 +6810,7 @@ Int Function ReconcileSchedAliasesFor(Actor akActor)
         ; another mod's hold, which also drop the fallback overrides.
         ; HomeHoldCore::NoteIsSteadyBlock lists the others, and the fast lane skips them: work added here for one of
         ; them runs only once in up to ten ticks unless that list changes with it.
-        If HoldsAnySchedAlias(akActor)
+        If _HoldsScheduleSeat(akActor)
             EmptyAllSchedAliases(akActor)
             akActor.EvaluatePackage()
         ElseIf why == SCHED_HOLD_ARRESTED || why == SCHED_HOLD_ARREST || why == SCHED_HOLD_CONFRONTING || why == SCHED_HOLD_EXTERNAL
@@ -6821,7 +6847,12 @@ Int Function ReconcileSchedAliasesFor(Actor akActor)
         _EmptyExtraSchedAliases(akActor, desired)
         Return desired
     EndIf
-    ; Transition: empty everything that isn't desired, fill what is.
+    ; Transition: fill what is desired BEFORE emptying the rest. Emptied first, she briefly holds no schedule package;
+    ; an NPC without 3D who re-picks a package then takes her own (most often near her editor location) and keeps
+    ; that unloaded walk after the new alias lands, until her 3D loads.
+    If desired >= 0
+        FillSchedAlias(akActor, desired)
+    EndIf
     If desired != SCHEDULE_HOME
         EmptySchedAlias(akActor, SCHEDULE_HOME)
     EndIf
@@ -6830,9 +6861,6 @@ Int Function ReconcileSchedAliasesFor(Actor akActor)
     EndIf
     If desired != SCHEDULE_PLAY
         EmptySchedAlias(akActor, SCHEDULE_PLAY)
-    EndIf
-    If desired >= 0
-        FillSchedAlias(akActor, desired)
     EndIf
     StorageUtil.SetIntValue(akActor, KEY_LAST_SCHEDULED_TYPE, desired)
     akActor.EvaluatePackage()
@@ -7268,7 +7296,7 @@ Function SchedAliasStepFor(Actor npc)
     ; Jail gate: seating work at the tied priority 110 walks a jailed NPC out of
     ; jail. Strip any stale hold once, then leave them to the PrisonerSandBox.
     If SeverActionsNativeExt.Native_Jailed_IsJailed(npc)
-        If HoldsAnySchedAlias(npc) || StorageUtil.GetIntValue(npc, KEY_LAST_SCHEDULED_TYPE, -99) != -99
+        If _HoldsScheduleSeat(npc) || StorageUtil.GetIntValue(npc, KEY_LAST_SCHEDULED_TYPE, -99) != -99
             StripScheduleForJail(npc)
             DebugMsg("SchedAlias: stripped schedule hold from jailed " + npc.GetDisplayName())
         EndIf
@@ -7279,7 +7307,7 @@ Function SchedAliasStepFor(Actor npc)
         ; A registered follower holds no schedule aliases. The engine reclaim
         ; runs first so an orphaned seat (index lost, actor still seated) is
         ; released too.
-        If ReclaimSchedAliasesByEngine(npc) > 0 || HoldsAnySchedAlias(npc) || StorageUtil.GetIntValue(npc, KEY_LAST_SCHEDULED_TYPE, -99) != -99
+        If ReclaimSchedAliasesByEngine(npc) > 0 || _HoldsScheduleSeat(npc) || StorageUtil.GetIntValue(npc, KEY_LAST_SCHEDULED_TYPE, -99) != -99
             EmptyAllSchedAliases(npc)
             If npc.GetAV("WaitingForPlayer") == 2.0
                 npc.SetAV("WaitingForPlayer", 0)
@@ -7293,7 +7321,7 @@ Function SchedAliasStepFor(Actor npc)
         ; be filled mid-follow. Homed NPCs rely on ReconcileSchedAliasesFor's own
         ; follow/wait guards.
         If npc.IsPlayerTeammate() && GetAssignedHome(npc) == ""
-            _NoteSchedHold(npc, SCHED_HOLD_TEAMMATE_NO_HOME)
+            _NoteHomelessTeammate(npc)
             Return
         EndIf
         ; Same stale-ActivelyFollowing heal as ProcessScheduleSwapsRouteB.
@@ -7329,7 +7357,7 @@ Function ProcessScheduleDueAliases()
     {Fast lane: Sched_GetTransitionDue returns only the NPCs with work this tick
      (a transition, a registered follower holding an alias, an on-shift guard
      due a reinforce, an orphaned hold, a held NPC in a hold the schedule yields
-     to). It reads FollowerDataStore, so it covers
+     to, a guard seat held outside work hours). It reads FollowerDataStore, so it covers
      the homed and work-only rosters in one pass. Sorted by FormID, which keeps
      the chunk cursor stable across ticks.}
     Actor[] due = SeverActionsNativeExt2.Sched_GetTransitionDue( \
@@ -7404,7 +7432,12 @@ Function ProcessWorkOnlySwapsAliases()
                 EndIf
             EndIf
         ElseIf npc && !npc.IsDeleted() && npc.IsPlayerTeammate() && !IsRegisteredFollower(npc)
-            _NoteSchedHold(npc, SCHED_HOLD_TEAMMATE_NO_HOME)
+            ; A row with a home is stale here: the homed walk owns its seats.
+            If GetAssignedHome(npc) == ""
+                _NoteHomelessTeammate(npc)
+            Else
+                _NoteSchedHold(npc, SCHED_HOLD_TEAMMATE_NO_HOME)
+            EndIf
         EndIf
         If !pruned
             i += 1
@@ -7474,7 +7507,7 @@ EndFunction
 Function EmptySchedAliasesForFollow(Actor akActor)
     {Called by Follow.psc when an NPC comes under direct player or framework
      control (follow, wait, sandbox, track-only wait). Releases every schedule
-     alias and the relax WaitingForPlayer bias; safe to call in any era.}
+     alias, a guard pool seat and the relax WaitingForPlayer bias; safe to call in any era.}
     EmptySchedAliasesForFollowHeld(akActor, -1, true)
 EndFunction
 
@@ -7487,6 +7520,12 @@ Function EmptySchedAliasesForFollowHeld(Actor akActor, Int aiHeld, Bool abCheckS
     Bool had = HoldsAnySchedAlias(akActor)
     If had
         EmptyAllSchedAliases(akActor)
+    ElseIf SeverActions_Follow.HeldSure(aiHeld, HELD_GUARD_SEAT) || (aiHeld < 0 && SeverActionsNativeExt.Native_GetGuardAliasIndex(akActor) >= 0)
+        ; A guard pool seat (priority 105) outranks a wait under another framework, and with no schedule alias the
+        ; branch above skips it. EmptySchedAlias(WORK) frees it, searching the pool when the recorded index is stale.
+        ; An unknown answer reads only the index: those callers clear the work sandbox, pool search included, first.
+        EmptySchedAlias(akActor, SCHEDULE_WORK)
+        had = true
     EndIf
     ; Also release any seat the engine still shows (see ReclaimSchedAliasesByEngine).
     If ReclaimSchedAliasesHeld(akActor, SeverActions_Follow.Held(aiHeld, HELD_SCHED_SEAT)) > 0
@@ -10918,8 +10957,76 @@ EndEvent
 ; UI PACKAGE BUTTONS (P4-08)
 ; =============================================================================
 
+Function ClearSAPackages(Actor akActor)
+    {The Companions page's Clear Packages: takes off every hold SeverActions has on akActor, whatever put it there,
+     with SkyrimNet's own packages: a wait, a follow seat, the schedule and guard seats and their fallback
+     overrides, the home, work and relax sandboxes, the safe-interior relax, a furniture or seat order, a journey,
+     a captive's guard post, a camp pin. Assignments stay, so the schedule seats them again when their hours want
+     it; a companion SA leads follows again at once. Refused in custody, for a captive and for a guard making an
+     arrest: those holds end with the arrest or the captor.}
+    If !akActor || _RefuseInCustody(akActor, false)
+        Return
+    EndIf
+    If SeverActionsNativeExt.Native_Kidnap_GetPhase(akActor) >= 2
+        Debug.Notification(SeverActionsNativeExt2.Native_L10nFmt("followermanager.clearRefusedCaptive", akActor.GetDisplayName()))
+        Return
+    EndIf
+    If _IsMakingArrest(akActor)
+        Debug.Notification(SeverActionsNativeExt2.Native_L10nFmt("followermanager.clearRefusedArrest", akActor.GetDisplayName()))
+        Return
+    EndIf
+    Debug.Trace("[SeverActions_FollowerManager] ClearSAPackages: " + akActor.GetDisplayName())
+    SeverActions_Follow followSys = GetFollowScript()
+    ; Read before the teardown, for the follow-state line below.
+    Bool wasWaiting = akActor.GetAV("WaitingForPlayer") == 1.0
+    Bool ledFollow = SeverActionsNative.Native_GetHasFollowPkg(akActor)
+    SkyrimNetApi.ClearAllPackages(akActor)
+    ; Another framework's own wait (WaitingForPlayer 1) is not SA's to end.
+    Bool frameworkWait = _FrameworkWaits(akActor)
+    ClearWorkSandboxForFollow(akActor)
+    If frameworkWait
+        _StripSandboxesKeepWait(akActor)
+    Else
+        StripSandboxesForFollow(akActor)
+    EndIf
+    EmptySchedAliasesForFollow(akActor)
+    SeverActions_ModuleBase.CallBool("travelcore", "cancelJourney", akActor, None, "", 0.0)
+    SeverActionsNativeExt2.Travel_ReleaseStaleAliasFor(akActor)
+    ; The holds other scripts release on this event: Kidnap's guard post, Hearth's camp and base pins.
+    Int calledEvt = ModEvent.Create("SeverActions_FollowerCalledByPlayer")
+    If calledEvt
+        ModEvent.PushString(calledEvt, "SeverActions_FollowerCalledByPlayer")
+        ModEvent.PushString(calledEvt, "clear")
+        ModEvent.PushFloat(calledEvt, 0.0)
+        ModEvent.PushForm(calledEvt, akActor)
+        ModEvent.Send(calledEvt)
+    EndIf
+    If followSys
+        ; No schedule refill: the next tick seats them as the hour wants.
+        followSys.ReleaseFollowHold(akActor, -1, false)
+    EndIf
+    If followSys && IsRegisteredFollower(akActor) && !IsFollowHandsOff(akActor) && !akActor.IsDead()
+        followSys.CompanionStartFollowing(akActor)
+        If wasWaiting
+            RegisterFollowStateEvent(akActor, "companion_resumed_following", \
+                akActor.GetDisplayName() + " stopped waiting and is following " + Game.GetPlayer().GetDisplayName() + " again.")
+        EndIf
+    Else
+        akActor.EvaluatePackage()
+        ; A tag-along SA led: the last follow-state line would still say they follow.
+        If ledFollow && !IsRegisteredFollower(akActor)
+            RegisterFollowStateEvent(akActor, "follower_left", \
+                akActor.GetDisplayName() + " stopped following " + Game.GetPlayer().GetDisplayName())
+        EndIf
+    EndIf
+    If SeverActionsNativeExt2.Settings_GetBool("showNotifications")
+        Debug.Notification(SeverActionsNativeExt2.Native_L10nFmt("followermanager.packagesCleared", akActor.GetDisplayName()))
+    EndIf
+    SeverActionsNative.Magelight_RefreshPage("companions")
+EndFunction
+
 Event OnPrismaClearPkgs(string eventName, string strArg, float numArg, Form sender)
-    {The UI's Clear All Packages button. strArg = "actorName|". The sender is the exact
+    {The UI's Clear Packages button (ClearSAPackages). strArg = "actorName|". The sender is the exact
      actor; the name lookup is only an older-DLL fallback (it can pick a namesake).}
     Int pipePos = StringUtil.Find(strArg, "|")
     If pipePos < 0
@@ -10930,11 +11037,7 @@ Event OnPrismaClearPkgs(string eventName, string strArg, float numArg, Form send
     If !akActor
         akActor = SeverActionsNative.FindActorByName(actorName)
     EndIf
-    If akActor
-        Debug.Trace("[SeverActions_FollowerManager] ClearAllPackages: " + akActor.GetDisplayName())
-        SkyrimNetApi.ClearAllPackages(akActor)
-        SeverActionsNative.Native_SetSandboxing(akActor, false)
-    EndIf
+    ClearSAPackages(akActor)
 EndEvent
 
 Event OnPrismaRemovePkg(string eventName, string strArg, float numArg, Form sender)

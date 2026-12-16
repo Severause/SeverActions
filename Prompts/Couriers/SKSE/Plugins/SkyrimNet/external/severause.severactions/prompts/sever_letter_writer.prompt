@@ -20,16 +20,61 @@ The letter's author: {{ authorDesc }}. They are not a named character — invent
 {% endif %}
 
 ## The Situation
+{% set handedNow = default(handed, "") %}
+{% if handedNow != "" %}
+What the letter is about, and all of it is true:
+{% else %}
 This is everything the author knows, and all of it is true:
+{% endif %}
 {{ situation }}
+{% if handedNow != "" %}
+{% set mems = default(relevantMemories, []) %}
+{% if length(mems) > 0 %}
+
+## What the Author Remembers
+The author's own memories that bear on it, all true:
+{% for m in mems %}
+- {{ m.text }}
+{% endfor %}
+{% endif %}
+{% set writerUUID = 0 %}
+{% if npcFormId and npcFormId != 0 %}{% set writerUUID = formid_to_uuid(npcFormId) %}{% endif %}
+{% if writerUUID and writerUUID != 0 %}
+{% set writerNpc = decnpc(writerUUID) %}
+{% set writerName = writerNpc.name %}
+{# Only the author's and the recipient's own lines: the list holds everyone talking near the author. #}
+{% set talk = [] %}
+{% for ev in get_recent_events(40, writerUUID) %}
+{% if existsIn(ev.data, "dialogue") %}
+{% set spk = default(ev.data.speaker, player.name) %}
+{% if spk == writerName or spk == recipientName %}{% set talk = append(talk, ev) %}{% endif %}
+{% endif %}
+{% endfor %}
+{% if length(talk) > 0 %}
+
+## The Conversation Just Before
+What the author and {{ recipientName }} said last, oldest first:
+{% for ev in talk %}
+{% if loop.index >= length(talk) - 12 %}
+- {{ default(ev.data.speaker, player.name) }}{% if existsIn(ev.data, "listener") %} to {{ ev.data.listener }}{% elif existsIn(ev.data, "target") %} to {{ ev.data.target }}{% endif %}: {{ ev.data.dialogue }}
+{% endif %}
+{% endfor %}
+{% endif %}
+{% endif %}
+{% endif %}
 
 {% set sig = default(signature, "") %}
+{% set handed = default(handed, "") %}
 ## Rules
-- Write in the first person, from the author to {{ recipientName }} ("you"): roughly 2-5 sentences, a note someone paid ink and a courier for, not an essay.
+{% if handed != "" %}- The author writes this out by hand, here and now, and gives it straight to {{ recipientName }}, who will keep it and may show it to others. Write it in the author's own first person, as that paper: a letter addressed to {{ recipientName }} ("you"), or, where it is meant for others to read (a pass, a writ, the terms of an agreement, an introduction), a document that names {{ recipientName }} and speaks to whoever reads it. As long as its purpose needs and no longer: 3-8 sentences.
+{% else %}- Write in the first person, from the author to {{ recipientName }} ("you"): roughly 2-5 sentences, a note someone paid ink and a courier for, not an essay.
+{% endif %}
 - The letter must accomplish this: {{ goal }}
 - Tone: {{ tone }}
 - Ground every claim in the situation above. Invent no names, places, gold amounts or events it does not give, except a detail the goal asks you to supply. If the situation names an amount, use it exactly.
-{% if sig != "" %}- End with exactly this signature line, alone on its own line after the body: {{ sig }}
+{% if handedNow != "" %}- When the situation names an earlier agreement, promise or document without spelling it out (a copy of the terms agreed before), write out its actual terms from what the author remembers or the conversation above: every party, good, sum, date and clause given there, exactly. If neither gives the terms, write only what the situation gives and never make terms up.
+- Otherwise the memories and the conversation are only there to understand the matter: put nothing in the letter that the situation does not give.
+{% endif %}{% if sig != "" %}- End with exactly this signature line, alone on its own line after the body: {{ sig }}
 {% endif %}- In-world Tamriel voice only: no modern idioms, no meta, no game terms.{% if sig == "" %} Add a closing or signature only if it comes naturally to the author.{% endif %}
 - "subject" is the short title written on the folded note: 2-6 in-world words naming the matter, in the author's own manner.
 [ end system ]

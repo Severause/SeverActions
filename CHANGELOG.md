@@ -1,5 +1,53 @@
 # SeverActions Changelog
 
+## v4.9.4 - Pen and Pardon
+
+Magelight UI 1.12.5 (`98 Magelight UI`) and Phantasm 1.3.4 (`97 Phantasm`) are bundled and always install with the core. If you also run Magelight UI or Phantasm as its own mod, let the newer copy win.
+
+Installing this version: install it over 4.9.3 with Replace. Saves load as they are. The installer's pages and choices are the same. Replace every file: the plugin and the scripts are checked against each other when a save loads, and a mix of two versions stops with a message. Do not load a save made with this version in an older SeverActions (see the letters entry below).
+
+**Bio Blocks tabs and cards can be clicked in VR again.** Since 4.8.0 the library read a click that moved a few pixels as the start of a drag and dropped it. A VR laser moves with every trigger pull, so in a headset a tab or a block card usually could not be selected. A press that never reaches a tab it could be dropped on is now still a click, and in VR a card has to move farther before a drag starts. Dragging a card onto a tab works as before, in VR too. Dragging a tab to reorder it stays on flat screens; in VR a drifting click could move one, so there the arrows in Manage Tabs reorder them.
+
+**Cooking and brewing find the nearest real dish or potion.** When an NPC agreed to cook a dish the game has no recipe for, such as baked potato with salmon, they refused and said they didn't know how to make it. When one real dish clearly shares the most words with the request (grilled salmon steak and Salmon Steak, say), they now cook that one, and the conversation hears that this is what they're cooking. When no dish clearly comes closest, the refusal names up to three real dishes that share a word with the request, so the next reply can pick one. BrewPotion does the same for potions. Word matching allows for plurals and Russian case endings, and a typo in a name of any language now counts in letters rather than bytes, so a Cyrillic name gets the same typo allowance as an English one; this also applies to spell, item and place names. (Thanks to KibCharnnel for the report.)
+
+**A jarl or steward can pardon your bounty.** Talk the court round - a false accusation, a favor, their own word - and a jarl or steward who agrees now strikes your bounty in their hold from the books (new action: PardonBounty, in the Arrest category). It clears the bounty SeverActions keeps for you there, the game's own crime gold in that hold with it, and a guard confronting you over it stands down. Before, only a guard you talked out of an arrest could clear it, so a steward who agreed to clear your name changed nothing. It is offered only while SeverActions keeps a bounty for you in their hold; one only the game itself recorded is still paid to a guard. (Thanks to Byon for the report.)
+
+**A clearer Enterprises ledger.** Overview now shows gold ready to collect, weekly results by hold, the forecast and stock that needs a seller. Compare two settled weeks once every current worker has both on record. People puts camp leaders first and lets you sort the crew. Stories adds dates, reading marks and favorites. Property puts your pack beside the selected shelf or cache and lets you move selected stacks in either direction. Accounts separates enterprise and personal transactions for the last 7 or 30 days and shows all-time purse totals.
+
+**Clear Packages and Remove Package target the companion you selected.** If two people share a name, the buttons use the selected person's reference ID. If that person is no longer available, the command stops.
+
+**Earning another septim can no longer cost you gold in court tax.** The court rounds the tax once after applying the brackets, the rate setting and the jarl's adjustment. This applies to both profits and wages.
+
+**One hold per steward.** Stewards leave a defiant Tribute payer's gold alone until you settle the dispute. On older saves with duplicate appointments, an ongoing visit takes priority, then the hold with the lowest FormID. The other seats become vacant, and their gold stays available through Recover.
+
+**New letters survive a damaged archive.** If the last letter in a save is incomplete, the game keeps the complete letters and gives the next one a fresh number.
+
+**NPCs can write you a letter on the spot.** Ask someone to put it in writing - a jarl or steward for a letter of safe-conduct, a merchant for the terms you agreed, a friend for a letter of introduction - and when they agree they write it out and hand it to you (new action: WriteLetter, in the Items category). The letter is written in their own voice from what was agreed in the conversation (as the agreed wording, plainly, when Background AI is off or the Core Awareness Prompts are not installed), on fine paper when it is an official writ, and it is yours to keep, read and show. It is a paper and nothing more for now: guards and merchants act on it only as far as they are told or shown what it says. One letter at a time per NPC, with a short pause before the next.
+
+**A letter you keep stays that letter.** Each delivered letter is now its own note. Until now letters shared sixteen notes (four more on fine paper), and the oldest was reused: a letter kept in your pack or a chest took the title and text of a newer one once enough had arrived. Notes you already hold keep the letter they show now and are no longer reused. Once 200 newer letters have arrived, a note reads as faded.
+
+Do not go back to an older SeverActions on a save made with this version: the new notes load there with no model, and reading one can crash the game. Updating again repairs a note only while its letter is among the last 200.
+
+**The Overview says where your court tax goes.** The tax never passes through your purse or a steward's vault, so the cashbook never showed it and the Overview mentioned it only in a faint line under your share. The Overview now has a Court tax section: what each hold's court has collected from your enterprises so far (from your share and from your people's own pay) and the total, that the gold goes to the court's treasury and cannot be collected back, which kinds of work pay none (fences, sworn camps, work outside any hold), and where Settings turns the tax off or changes its rate. When the tax is off, the section says so and still shows what was collected before.
+
+**Bodyguards come off duty when their shift ends.** A bodyguard could stay locked to their charge after their work hours, standing in place with no way to release them short of loading an older save. Two cases caused it: an NPC with no home who still counted as your teammate was skipped by the schedule, seat and all, and a guard seat whose record had been lost was never looked for again. Both now release. A bodyguard you tell to wait now leaves guard duty at once, where one waiting under another follower framework used to stay on duty until the schedule next checked on them. A teammate with no home is not kept on a shift; their card says so ("your teammate, with no home"), and giving them a home or dismissing them puts them on the schedule.
+
+**Clear Packages clears SeverActions' own holds.** The button on the Companions page only removed SkyrimNet's packages, so it did nothing for an NPC stuck in a SeverActions wait, schedule or guard hold. It now takes off every hold SeverActions has on that NPC: a wait, a follow, a home, work or relax hold, guard duty, a seat, a journey, a captive's guard post, a camp pin. Their assignments stay, so the schedule picks them up again when their hours come round, and a companion SeverActions leads goes straight back to following you. It is refused for an NPC in the guards' custody, held captive or making an arrest.
+
+**NPCs on a schedule no longer head for their original spot when their hours change out of your sight.** When an NPC's schedule switched (home to work, work to relax, relax to home) while you were somewhere else, such as indoors elsewhere in town, they could walk off towards the place the game first put them instead of going to their assigned spot, and stay there until you came near. For a moment at each switch they held no SeverActions schedule at all, and an NPC out of sight could pick up their own routine in that moment and keep walking it. The new hold now goes on before the old one comes off.
+
+**"Show her the key" no longer gives the key away.** Asked to show someone an item, an NPC could hand it over for good (GiveItem). GiveItem's description now says showing an item, while it stays in the speaker's own hands, is no action.
+
+**A written copy of an earlier agreement carries its terms.** Asked to write out again something agreed in an earlier conversation ("another copy of the trade agreement"), an NPC wrote a letter that only said an agreement existed. The letter is now written with what the writer remembers of it and the conversation just before, so the copy lists the actual terms when they remember them, and still invents none when they do not.
+
+**Outfit notices name the NPC.** When something keeps re-dressing an NPC, or a piece of their outfit was taken away, the notice could say "?" in place of their name, for an NPC whose name another mod set. It now shows the name the SeverActions pages show for them, and their form ID only when there is none.
+
+**No crash when SkyrimNet is not loaded.** With SkyrimNet not loaded, SeverActions still sent it events from its native code, and the game crashed on the spot: a beheading or other dismemberment with Dismembering Framework installed (Survivable Dismemberment on or off), a broken bone or a fall on a broken leg, and items moved on the Inventory or Catalog page when the menu closed. SeverActions now sends SkyrimNet nothing while it is not loaded.
+
+**Enterprises People list, easier to read.** Each retainer's line shows their pay again: their weekly wage, or your cut. Your share column counts a wage your own purse paid, a week that cost you gold is in red, the gold columns drop the "g" after every number, and each hold's band has a **Goods** button for its wares. Clicking a hold's name now opens a folded hold, and clicking it again folds it; the arrow is bigger too.
+
+**Enterprises in French, German, Russian and Japanese.** The Overview, People, Accounts and Property panes and the enterprise name and emblem were in English in every language; their 130 strings are now translated.
+
 ## v4.9.3 - Hired Hands
 
 Magelight UI 1.11.0 (`98 Magelight UI`) and Phantasm 1.3.0 (`97 Phantasm`) are bundled and always install with the core. If you also run Magelight UI or Phantasm as its own mod, let the newer copy win.

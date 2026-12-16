@@ -163,6 +163,8 @@ To collect gold, do any of these:
 ![The People page](images/enterprises-holds.png)
 *Example with made-up data: People lists retainers and camps by hold. Clicking a row shows its card beside the list, and clicking a hold's name shows the hold.*
 
+Each retainer's line says what they're paid, a weekly wage or your cut, unless they need something from you, when it says what. The two columns are what their last week left you, less any wage you paid them from your own purse (red when the week cost you gold), and the gold waiting to be collected. Clicking a folded hold's name opens it, and clicking it again folds it. Each hold's **Goods** button opens its wares.
+
 **Which hold a retainer belongs to** follows their workplace: it decides which hold People lists them under, which steward collects from them and whose guards deal with their crimes. To put them in another hold, pick them and use **Change** on the **Hold** row. **Automatic** goes back to following the workplace.
 
 **Guards and mercenaries fight for you.** When you, a companion, another of your retainers or the person they guard is attacked near them, they join in. They leave guards, arrests, brawls, duels and truces alone and stay out of a fight your side picked with someone who was no enemy. The **Fights** row on a retainer's card switches it for that person, whatever their trade, and **Hired Guards Fight** in Settings > Enterprises for all of them. They can be killed.
@@ -273,8 +275,10 @@ Claiming is free and nobody needs to agree. It suits roleplay, and houses the mo
 
 A **steward** is a retainer who gathers a hold's takings into one vault, so you make one stop instead of many.
 
-- **By menu:** on **People**, click the hold's name, then **Appoint a steward…** on its card. You can seat any healthy retainer in any hold.
+- **By menu:** on **People**, click the hold's name, then **Appoint a steward…** on its card. You can seat a healthy retainer from any hold. Each retainer can serve one hold at a time. Dismiss them from their current post before appointing them elsewhere.
 - **By talking:** offer the post to a retainer, who then stewards their own hold. Each hold has one steward, so nothing happens if the seat is taken.
+
+Stewards leave a defiant Tribute payer’s gold alone. Visit the retainer to collect or ease their terms.
 
 The steward keeps **15%** of everything they collect. Their pay is that cut, not a wage, and your merchants in that hold sell a little better. Click **Collect vault** to take the rest, or ask them in person.
 
@@ -295,7 +299,7 @@ Each hold's court taxes the weekly profit of each venture, after wages. The rate
 | 10,000 to 50,000 | 35% |
 | Above 50,000 | 45% |
 
-That works out to about 8% on a 250-gold week and 12% on a 1,000-gold week. Tax is taken at settlement and never comes back. A retainer's card says how much came off your share last week, the Overview adds it up for everyone, and a hold's card in People shows what its court has taken in all. Your retainers' wages are taxed too, but that comes out of their pay, not yours.
+That works out to about 8% on a 250-gold week and 12% on a 1,000-gold week. Tax is taken at settlement and never comes back. A retainer's card says how much came off your share last week, the Overview adds it up for everyone and lists what each hold's court has collected so far, and a hold's card in People shows what its court has taken in all. Your retainers' wages are taxed too, but that comes out of their pay, not yours.
 
 **Not taxed:** fence income and sworn camps.
 
