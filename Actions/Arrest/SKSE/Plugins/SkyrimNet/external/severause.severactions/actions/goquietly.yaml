@@ -1,6 +1,11 @@
 customCategory: arrest
 name: GoQuietly
 description: "Only for a companion a guard has stopped over their bounty: in this line the speaker gives in and goes with the guard to jail, to serve the sentence and come back to {{ player.name }} afterwards. Not for saying they might, or for stalling; only the moment they truly submit."
+version: 2
+label: go quietly
+summary: "A companion stopped over a bounty gives in and goes with the guard to jail."
+category: combat
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_ArrestPlayer
 executionFunctionName: GoQuietly_Internal

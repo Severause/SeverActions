@@ -1,6 +1,11 @@
 customCategory: sa_outlawcamp
 name: RecruitLeaderlessCamp
 description: "Use when the speaker, in a camp with nobody in charge, has just agreed in this conversation to throw in with {{ player.name }} themself. It records one voice: the camp comes over once three members have agreed separately (or everyone left, if fewer stand). Once per member. Not while they are grieving, undecided, or arguing about who should lead."
+version: 2
+label: throw in with them
+summary: "A member of a camp with no chief agrees to side with the player."
+category: relationships
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Enterprises
 executionFunctionName: RecruitLeaderlessCamp

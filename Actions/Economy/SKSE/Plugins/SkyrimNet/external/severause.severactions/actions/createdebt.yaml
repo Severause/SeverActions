@@ -1,6 +1,11 @@
 customCategory: economy
 name: CreateDebt
 description: "Use when both sides agree in this exchange that one owes the other a set sum to pay later: goods or coin fronted on credit, a loan, a room or service put on the slate. Records the tab; no coin moves now. Not for a price quoted for a purchase still to come, an offer still being weighed, or payment made on the spot (BuyItem, SellItem, CollectPayment). Adding to a tab that already exists is AddToDebt; rent, wages or dues that repeat are CreateRecurringDebt."
+version: 2
+label: open a tab
+summary: "Record a set sum one person now owes the other, to be paid later."
+category: economy
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Debt
 executionFunctionName: CreateDebt_Execute
@@ -10,25 +15,42 @@ parameterMapping:
     description: the actor opening the tab (typically the one fronting the goods or gold)
   - type: dynamic
     name: creditor
+    slot: creditor
+    kind: actor
+    infer: true
     description: "who is owed the money: exact name as listed in Nearby Actors, or the player's name"
   - type: dynamic
     name: debtor
+    slot: debtor
+    kind: actor
+    infer: true
     description: "who owes it, named the same way; not the same person as the creditor"
   - type: dynamic
     name: amount
+    slot: gold
+    kind: number
+    min: 1
     description: "the sum owed in gold, a whole number above 0"
   - type: dynamic
     name: reason
+    slot: what_for
+    kind: text
     description: "what the tab is for, a few words ('room at the inn', 'borrowed gold')"
     optional: true
     default: "unspecified"
   - type: dynamic
     name: dueDays
+    slot: days_until_due
+    kind: number
+    min: 0
     description: "days until it is due; 0 = no deadline"
     optional: true
     default: 0
   - type: dynamic
     name: creditLimit
+    slot: credit_limit
+    kind: number
+    min: 0
     description: "the most the tab may grow to in gold; 0 = no limit"
     optional: true
     default: 0

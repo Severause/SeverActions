@@ -1,6 +1,11 @@
 customCategory: economy
 name: CollectPayment
 description: "Use when money owed to the speaker is paid now: a tab settled, a fee for a job or service, or coin {{ player.name }} has just offered or agreed to hand over (their words alone move nothing, so this collects it). Coin goes from the payer to the speaker; {{ player.name }} is asked to confirm, so they may be billed unasked. Not for naming a price or demanding payment from anyone else before they agree, not after BuyItem or SellItem (the trade took the coin), and not for coin already handed over with someone's own action. Never when the speaker pays (GiveGold, RepayDebt, BuyItem) or sells an item (SellItem). A bounty is Arrest."
+version: 2
+label: collect payment
+summary: "Take money the payer owes the speaker and has agreed to hand over now."
+category: economy
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Currency
 executionFunctionName: CollectPayment_Execute
@@ -10,9 +15,15 @@ parameterMapping:
     description: the actor receiving payment — the merchant at the counter, the innkeeper at the bar, the worker collecting their fee
   - type: dynamic
     name: payer
+    slot: payer
+    kind: actor
+    infer: true
     description: "who pays the speaker: exact name as listed in Nearby Actors, or the player's name"
   - type: dynamic
     name: amount
+    slot: gold
+    kind: number
+    min: 1
     description: "gold being paid, a whole number"
 enabled: true
 eligibilityRules:

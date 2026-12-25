@@ -1,6 +1,11 @@
 customCategory: items
 name: UseItem
 description: "Use when the speaker eats, drinks or takes something they are carrying in this line (a potion when wounded, bread when hungry), on their own or because they were offered it and agreed. Not for a wish or plan ('I could use a drink', 'I'll eat later'), not again for something they just finished, and not for food or drink sitting on a table (PickUpItem first). The item must be in their pack or a merchant's shop stock."
+version: 2
+label: eat or drink
+summary: "Eat, drink or take something the speaker is carrying."
+category: items
+risk: normal
 questEditorId: SeverActions
 scriptName: SeverActions_Loot
 executionFunctionName: UseItem_Execute
@@ -10,6 +15,9 @@ parameterMapping:
     description: the actor reaching for something in their pack
   - type: dynamic
     name: item
+    kind: choice
+    choicesFrom: 'sever_pick_consumables(npc.UUID)'
+    open: true
     description: "the food, drink, potion or ingredient to consume, by its inventory name (e.g. 'Health Potion', 'Bread', 'Frost Mirriam')"
 enabled: true
 eligibilityRules:

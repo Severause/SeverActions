@@ -1,6 +1,11 @@
 customCategory: items
 name: LootContainer
 description: "Use when the speaker decides or agrees to take things from a chest, barrel, sack, drawer or strongbox nearby (see Nearby Objects), and does it now. If nobody knows what is inside yet, SearchContainer first: 'let's see what's in there' is a search, not a loot. A locked container gets one lockpick attempt. Taking from a container that belongs to someone else is theft; if seen, the speaker gets a bounty."
+version: 2
+label: take from a container
+summary: "Take things from a chest, barrel, sack or other container nearby."
+category: items
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Loot
 executionFunctionName: LootContainer_Execute
@@ -10,12 +15,26 @@ parameterMapping:
     description: the actor reaching in to take
   - type: dynamic
     name: containerName
-    description: "the container as named nearby (e.g. 'Chest', 'Barrel', 'Sack', 'End Table')"
+    slot: container
+    kind: choice
+    choicesFrom: 'get_nearby_object_choices(npc.UUID, "containers", 1000)'
+    infer: true
+    description: "the nearby container to take from, by its exact name only, e.g. Chest or End Table, without any ID or brackets"
   - type: dynamic
     name: itemsToTake
+    slot: items_to_take
+    kind: text
     description: "what to take: 'all', 'valuables', 'gold', a category (weapons, armor, jewelry, potions, food, ingredients, books, soul gems, ammo, scrolls, gems), or a comma-separated list of item names or categories ('Iron Sword, potions')"
     optional: true
     default: "all"
+  - type: dynamic
+    name: containerRefID
+    slot: container_id
+    kind: choice
+    choicesFrom: 'get_nearby_object_choices(npc.UUID, "containers", 1000)'
+    description: "Copy the full decimal reference ID from Nearby Objects or the search result. Required for duplicate names. Never guess an ID."
+    optional: true
+    default: ""
 enabled: true
 eligibilityRules:
   - conditions:

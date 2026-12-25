@@ -1,6 +1,11 @@
 customCategory: sa_companionship
 name: FollowerLeaves
 description: "Very rare. Use only when the companion quits {{ player.name }}'s company for good in this line after long and serious mistreatment, a bond broken over many days, never one argument or insult; they walk out. Not for leaving a room or a place, going somewhere with {{ player.name }}, or an ordinary parting (DismissFollower)."
+version: 2
+label: quit for good
+summary: "Walk out on the player for good after long and serious mistreatment."
+category: follower
+risk: high
 questEditorId: SeverActions
 scriptName: SeverActions_FollowerManager
 executionFunctionName: FollowerLeaves

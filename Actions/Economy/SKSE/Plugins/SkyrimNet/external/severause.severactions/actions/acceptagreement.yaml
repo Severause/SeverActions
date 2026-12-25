@@ -1,0 +1,186 @@
+name: AcceptAgreement
+description: "Confirm agreed terms with the player. Use travel for paid solo travel, hire for weekly employment in a trade, companion to join for one fee, escort to follow temporarily, attendant to serve another NPC. Existing offer? Use mode and reference only."
+version: 2
+label: propose or settle terms
+summary: "Put paid terms for a trip, a job or a service to the player now: agreed terms to sign, a new offer, or an offer withdrawn. Naming the offer is doing it."
+category: economy
+risk: normal
+questEditorId: SeverActions
+scriptName: SeverActions_Currency
+executionFunctionName: AcceptAgreement
+parameterMapping:
+  - type: speaker
+    name: akNPC
+    description: "speaker"
+  - type: dynamic
+    name: mode
+    kind: choice
+    choices:
+      accept: "The terms are agreed; put them to the player to sign."
+      offer: "Make or renew an offer that is not agreed yet."
+      cancel: "Withdraw an offer."
+    description: "accept (default) | offer | cancel"
+    optional: true
+    default: "accept"
+  - type: dynamic
+    name: service
+    kind: choice
+    choices:
+      travel: "A paid trip the speaker makes alone, with a task."
+      hire: "Weekly employment in a trade."
+      companion: "Joining the player as a companion for one fee."
+      escort: "Following the player for a while for a fee."
+      attendant: "Serving another person nearby."
+    description: "travel | hire | companion | escort | attendant"
+    optional: true
+    default: "none"
+  - type: dynamic
+    name: place
+    kind: text
+    description: "exact travel destination or workplace"
+    optional: true
+    default: "here"
+  - type: dynamic
+    name: job
+    kind: text
+    description: "trade (informant) or role"
+    optional: true
+    default: "none"
+  - type: dynamic
+    name: weekly
+    slot: weekly_wage
+    kind: number
+    min: 0
+    description: "weekly wage"
+    optional: true
+    default: "0"
+  - type: dynamic
+    name: upfront
+    slot: due_now
+    kind: number
+    min: 0
+    description: "gold due now"
+    optional: true
+    default: "0"
+  - type: dynamic
+    name: total
+    slot: total_fee
+    kind: number
+    min: 0
+    description: "travel only: total"
+    optional: true
+    default: "0"
+  - type: dynamic
+    name: reference
+    slot: offer_number
+    kind: number
+    min: 0
+    description: "offer number"
+    optional: true
+    default: "0"
+  - type: dynamic
+    name: payKind
+    slot: upfront_kind
+    kind: choice
+    choices:
+      bonus: "A signing bonus on top of the wage."
+      first: "The first week paid now."
+      advance: "Part of the wage paid early."
+      none: "Nothing is paid now."
+    description: "hire upfront: bonus | first | advance | none"
+    optional: true
+    default: "auto"
+  - type: dynamic
+    name: objective
+    slot: task
+    kind: text
+    description: "travel task, meeting names and time"
+    optional: true
+    default: ""
+  - type: dynamic
+    name: principal
+    slot: served_person
+    kind: text
+    description: "attendant only: exact nearby NPC name"
+    optional: true
+    default: ""
+enabled: true
+eligibilityRules:
+  - conditions:
+      - decoratorName: "sever_can_negotiate"
+        arguments: ["currentActor"]
+        comparisonOperator: "=="
+        expectedValue: "available"
+    logicalOperator: "AND"
+    required: true
+  - conditions:
+      - decoratorName: "is_in_combat"
+        arguments: ["currentActor"]
+        comparisonOperator: "=="
+        expectedValue: false
+    logicalOperator: "AND"
+    required: true
+  - conditions:
+      - decoratorName: "sever_in_scene"
+        arguments: ["currentActor"]
+        comparisonOperator: "=="
+        expectedValue: ""
+    logicalOperator: "AND"
+    required: true
+  - conditions:
+      # Mid-encounter setup (NSFW pairing owns this NPC's movement). Custom
+      # decorator - STRING compared; scene-bound actors return non-empty, so we
+      # gate on == "" (free actors pass). Empty for everyone when
+      # the NSFW add-on isn't installed, so this is a no-op without it.
+      - decoratorName: "sever_scene_bound"
+        arguments: ["currentActor"]
+        comparisonOperator: "=="
+        expectedValue: ""
+    logicalOperator: "AND"
+    required: true
+  - conditions:
+      - decoratorName: "is_busy"
+        arguments: ["currentActor"]
+        comparisonOperator: "=="
+        expectedValue: false
+    logicalOperator: "AND"
+    required: true
+  - conditions:
+      - decoratorName: "is_tax_collector"
+        arguments: ["currentActor"]
+        comparisonOperator: "=="
+        expectedValue: ""
+    logicalOperator: "AND"
+    required: true
+  - conditions:
+      # Guards in the middle of an SA arrest or dispatch, from the store (is_busy
+      # is SkyrimNet's mark, which lapses). Read by FormID: "" = free.
+      - decoratorName: "sever_is_dispatched"
+        arguments: ["currentActor"]
+        comparisonOperator: "=="
+        expectedValue: ""
+    logicalOperator: "AND"
+    required: true
+  - conditions:
+      # A BOUND captive cannot act. Hands tied, held, going nowhere - and an
+      # LLM handed an action it cannot use will call it every round anyway
+      # (owner report 2026-09-07). Custom decorator, so a STRING compare:
+      # "" = not a victim -> eligible. Speech and internal bookkeeping are
+      # deliberately exempt from this sweep: AppealDuringEscort (its speaker
+      # IS the prisoner), ModifyArousal and ModifyArousalSLO. See the
+      # is_kidnap_victim bullet in CLAUDE.md.
+      - decoratorName: "is_kidnap_victim"
+        arguments: ["currentActor"]
+        comparisonOperator: "=="
+        expectedValue: ""
+    logicalOperator: "AND"
+    required: true
+  - conditions:
+      # Walking for an IntelEngine task: its packages would outrank this, and its
+      # own actions end it. "" = not on one.
+      - decoratorName: "sever_on_errand"
+        arguments: ["currentActor"]
+        comparisonOperator: "=="
+        expectedValue: ""
+    logicalOperator: "AND"
+    required: true

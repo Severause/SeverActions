@@ -1,6 +1,11 @@
 customCategory: employment
 name: ForgiveLoan
 description: "Use when {{ player.name }} writes off the loan the speaker still owes, in this exchange: keep it, call it square, forget the rest. Clears the whole remaining balance, defaulted or not, and buys real loyalty. Not for granting more time or reminding them to pay. Back-wages {{ player.name }} owes the speaker are PayArrears."
+version: 2
+label: accept loan forgiveness
+summary: "The player writes off the loan the speaker still owes, and the speaker accepts."
+category: economy
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Enterprises
 executionFunctionName: ForgiveLoan

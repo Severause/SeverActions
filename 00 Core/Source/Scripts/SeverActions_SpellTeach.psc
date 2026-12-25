@@ -256,10 +256,10 @@ EndFunction
 
 Function _ResetIdles(Actor actor1, Actor actor2)
     if IdleForceDefaultState
-        if actor1
+        if actor1 && actor1.Is3DLoaded() && !actor1.IsDead() && !actor1.IsInCombat() && !SeverActionsNative.Native_Outfit_IsInAnimationScene(actor1)
             actor1.PlayIdle(IdleForceDefaultState)
         endif
-        if actor2
+        if actor2 && actor2.Is3DLoaded() && !actor2.IsDead() && !actor2.IsInCombat() && !SeverActionsNative.Native_Outfit_IsInAnimationScene(actor2)
             actor2.PlayIdle(IdleForceDefaultState)
         endif
     endif
@@ -645,6 +645,10 @@ Function StudyTome(Actor akActor, Book akTome)
     if !akActor || !akTome || akActor == Game.GetPlayer()
         return
     endif
+    if SeverActionsNativeExt2.LLMLane_IsHeld(_LessonLane(akActor))
+        _RefuseInLesson(akActor)
+        return
+    endif
     String actorName = akActor.GetDisplayName()
     Spell taught = akTome.GetSpell()
     if !taught
@@ -856,7 +860,12 @@ Function _ProcessStudies()
     Int guard = 0
     Actor due = SeverActionsNativeExt2.Spell_StudyDue()
     While due && guard < 4
+        ; Leave a completed study pending while the learner is in a live lesson.
+        if !SeverActionsNativeExt2.LLMLane_TryClaim(_LessonLane(due), 300.0)
+            return
+        endif
         _FinishStudy(due)
+        SeverActionsNativeExt2.LLMLane_Release(_LessonLane(due))
         SeverActionsNative.Magelight_RefreshPage("inventory|" + due.GetFormID())   ; the Spells page's Learning view
         guard += 1
         due = SeverActionsNativeExt2.Spell_StudyDue()
@@ -869,6 +878,9 @@ Function _FinishStudy(Actor learner)
     Book tome = SeverActionsNativeExt2.Spell_StudyBook(learner)
     if !tome
         return   ; the study ended in between (the Spells page's Stop)
+    endif
+    if learner.IsDead() || learner.IsInCombat()
+        return   ; leave it due: _AcquireSpell would refuse, and the hours of reading must not be lost
     endif
     SeverActionsNativeExt2.Spell_EndStudy(learner)
     SeverActionsNativeExt2.Spell_ForgetTomes(learner)
@@ -914,12 +926,10 @@ Function _FinishStudy(Actor learner)
         return
     endif
 
-    ; Learned: the tome is spent, as it is for the player. A book carries no player work, so a plain copy is the
-    ; tome; RemoveItem only if the native took none.
-    if SeverActionsNativeExt2.RemovePlainCopies(learner, tome, 1, None) <= 0
-        learner.RemoveItem(tome, 1, true)
+    if !_AcquireSpell(learner, taught, tome)
+        Debug.Trace("[SeverActions_SpellTeach] Study acquisition unconfirmed. No success recorded.")
+        return
     endif
-    learner.AddSpell(taught, false)
     _ApplyExhaustion(learner, taught)
     String text = learnerName + " finished studying " + tome.GetName() + " and learned " + spellName + "; the tome is spent."
     if outcome == 1
@@ -1113,8 +1123,65 @@ Function _RefuseInLesson(Actor npc)
     Debug.Notification(SeverActionsNativeExt2.Native_L10nFmt("spellteach.lessonUnderWay", npc.GetDisplayName()))
 EndFunction
 
-Function _RunLesson(Actor teacher, Actor learner, Spell akSpell)
+Bool Function _AcquireSpell(Actor learner, Spell taught, Book tome = None)
+    {Only a new, verified acquisition spends a book or earns a success record.}
+    if !learner || !taught || learner.IsDead() || learner.IsInCombat() || learner.HasSpell(taught)
+        return false
+    endif
+    Int before = 0
+    if tome
+        before = learner.GetItemCount(tome)
+        if before < 1 || tome.GetSpell() != taught
+            return false
+        endif
+    endif
+    if !learner.AddSpell(taught, false) || !learner.HasSpell(taught)
+        return false
+    endif
+    if tome
+        if SeverActionsNativeExt2.RemovePlainCopies(learner, tome, 1, None) <= 0 && learner.GetItemCount(tome) == before
+            learner.RemoveItem(tome, 1, true)
+        endif
+        if learner.GetItemCount(tome) != before - 1
+            ; Never announce a spent tome we could not debit.
+            learner.RemoveSpell(taught)
+            Debug.Trace("[SeverActions_SpellTeach] Tome debit failed, rolled back learned spell")
+            return false
+        endif
+    else
+        ; Teaching supersedes only a study of this exact spell. Its tome stays intact.
+        Book reading = SeverActionsNativeExt2.Spell_StudyBook(learner)
+        if reading && reading.GetSpell() == taught
+            SeverActionsNativeExt2.Spell_EndStudy(learner)
+        endif
+    endif
+    return true
+EndFunction
+
+Bool Function _LessonInterrupted(Actor teacher, Actor learner, Spell sourceSpell, Bool fade)
+    if teacher && learner && teacher != learner && teacher.Is3DLoaded() && learner.Is3DLoaded() \
+            && !teacher.IsDead() && !learner.IsDead() && !teacher.IsInCombat() && !learner.IsInCombat() \
+            && teacher.GetDistance(learner) <= MaxStudentDistance && teacher.HasSpell(sourceSpell) \
+            && !SeverActionsNative.Native_Outfit_IsInAnimationScene(teacher) && !SeverActionsNative.Native_Outfit_IsInAnimationScene(learner) \
+            && !SeverActionsNativeExt2.Custody_IsHeld(learner) && SeverActionsNativeExt.Native_Kidnap_GetPhase(learner) == 0
+        return false
+    endif
+    if fade
+        _EndFadeToBlack()
+    endif
+    _ResetIdles(teacher, learner)
+    Debug.Trace("[SeverActions_SpellTeach] Interrupted lesson. No spell granted.")
+    return true
+EndFunction
+
+Function _RunLesson(Actor teacher, Actor learner, Spell akSpell, Spell sourceSpell = None)
     {The lesson itself; the caller holds both lanes (_ClaimLesson) and ends them after.}
+    if !sourceSpell
+        sourceSpell = akSpell
+    endif
+    if _LessonInterrupted(teacher, learner, sourceSpell, false)
+        return
+    endif
     ; The screen fades only for a lesson the player is part of.
     Bool fade = teacher == Game.GetPlayer() || learner == Game.GetPlayer()
 
@@ -1146,6 +1213,9 @@ Function _RunLesson(Actor teacher, Actor learner, Spell akSpell)
     endif
 
     Utility.Wait(1.0)
+    if _LessonInterrupted(teacher, learner, sourceSpell, fade)
+        return
+    endif
 
     if fade
         _HoldFadeToBlack()
@@ -1162,6 +1232,9 @@ Function _RunLesson(Actor teacher, Actor learner, Spell akSpell)
 
     ; First half of the practice, then the failure roll
     Utility.Wait(duration * 0.5)
+    if _LessonInterrupted(teacher, learner, sourceSpell, fade)
+        return
+    endif
 
     if EnableFailureSystem
         Float failChance = _LessonFailChance(learner, teacher, akSpell)
@@ -1178,6 +1251,9 @@ Function _RunLesson(Actor teacher, Actor learner, Spell akSpell)
                 _EndFadeToBlack()
             endif
             Utility.Wait(0.5)
+            if _LessonInterrupted(teacher, learner, sourceSpell, false)
+                return
+            endif
 
             _ApplyFailureConsequence(teacher, learner, school, mishapTier, outcome)
 
@@ -1190,6 +1266,9 @@ Function _RunLesson(Actor teacher, Actor learner, Spell akSpell)
                 SeverActionsNativeExt2.Spell_NoteLearning(learner, teacher, akSpell, None, 0, reach, false)
                 SkyrimNetApi.DirectNarration(narration, teacher, learner)
                 _WaitForNarrationComplete()
+                if _LessonInterrupted(teacher, learner, sourceSpell, false)
+                    return
+                endif
                 if fade
                     Debug.Notification(SeverActionsNativeExt2.Native_L10nFmt("spellteach.spellFailed", ("" + spellName)))
                 else
@@ -1202,11 +1281,17 @@ Function _RunLesson(Actor teacher, Actor learner, Spell akSpell)
                 SkyrimNetApi.DirectNarration(narration, teacher, learner)
 
                 _WaitForNarrationComplete()
+                if _LessonInterrupted(teacher, learner, sourceSpell, false)
+                    return
+                endif
 
                 if fade
                     _StartFadeToBlack()
                 endif
                 Utility.Wait(1.0)
+                if _LessonInterrupted(teacher, learner, sourceSpell, fade)
+                    return
+                endif
                 if fade
                     _HoldFadeToBlack()
                 endif
@@ -1223,6 +1308,9 @@ Function _RunLesson(Actor teacher, Actor learner, Spell akSpell)
 
     ; Second half of the practice
     Utility.Wait(duration * 0.5)
+    if _LessonInterrupted(teacher, learner, sourceSpell, fade)
+        return
+    endif
 
     ; Re-check: the learner may have gained the spell meanwhile
     if !_CanLearn(learner, akSpell)
@@ -1251,7 +1339,14 @@ Function _RunLesson(Actor teacher, Actor learner, Spell akSpell)
     endif
 
     ; Success, full or partial
-    learner.AddSpell(akSpell, false)
+    if !_AcquireSpell(learner, akSpell)
+        _ResetIdles(teacher, learner)
+        if fade
+            _EndFadeToBlack()
+        endif
+        Debug.Trace("[SeverActions_SpellTeach] Direct acquisition unconfirmed. No XP or success recorded.")
+        return
+    endif
     SeverActionsNativeExt2.Spell_ForgetTomes(learner)   ; a tome of it is no longer one to study
     ; Learned from far beyond their skill: it can misfire when cast until their skill catches up.
     Bool unstable = reach >= 2 && EnableFailureSystem && FailureDifficultyMult > 0.0 && learner != Game.GetPlayer()
@@ -1468,7 +1563,7 @@ Function _TeachSpellTo(Actor akActor, Actor learner, String spellName)
 
     _WaitForNarrationComplete()
 
-    _RunLesson(akActor, learner, akSpell)
+    _RunLesson(akActor, learner, akSpell, spellForm as Spell)
     _EndLesson(akActor, learner, akSpell)
 EndFunction
 

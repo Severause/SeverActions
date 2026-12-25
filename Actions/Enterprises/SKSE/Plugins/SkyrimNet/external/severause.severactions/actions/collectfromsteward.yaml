@@ -1,6 +1,11 @@
 customCategory: employment
 name: CollectFromSteward
 description: "Use when {{ player.name }} asks the speaker, their hold steward, for the hold's takings now. The whole vault passes to {{ player.name }} at once. Not for asking how the books stand or saying they will collect later. If the steward's own earnings are also waiting, CollectFromRetainer takes both in one go."
+version: 2
+label: hand over the vault
+summary: "As hold steward, give the player the hold's whole vault now."
+category: economy
+risk: normal
 questEditorId: SeverActions
 scriptName: SeverActions_Enterprises
 executionFunctionName: CollectFromSteward

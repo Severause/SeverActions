@@ -1,6 +1,11 @@
 customCategory: sa_outlawcamp
 name: MusterCamp
 description: "Use when the speaker, chief of a camp sworn to {{ player.name }}, agrees to rally the whole crew now, for a raid, a march or a fight that needs every blade. Every living member gathers to {{ player.name }} and follows as a war band until sent home. Not for a promise to come when called, a lone volunteer, or plans for later."
+version: 2
+label: rally the camp
+summary: "The camp's chief gathers the whole crew to the player now as a war band."
+category: follower
+risk: high
 questEditorId: SeverActions
 scriptName: SeverActions_Enterprises
 executionFunctionName: MusterCamp
@@ -27,11 +32,11 @@ eligibilityRules:
     logicalOperator: "AND"
     required: true
   - conditions:
-      # Only the chief rallies the camp — string-compared "1".
+      # Only the chief rallies the camp. Check for a nonempty flag to avoid numeric coercion.
       - decoratorName: "sever_camp_is_leader"
         arguments: ["currentActor"]
-        comparisonOperator: "=="
-        expectedValue: "1"
+        comparisonOperator: "!="
+        expectedValue: ""
     logicalOperator: "AND"
     required: true
   - conditions:

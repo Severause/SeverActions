@@ -1,6 +1,11 @@
 customCategory: brawl
 name: AcceptBrawl
 description: "Use when someone has dared the speaker to a fist-fight (a challenge waiting on their answer, or {{ player.name }} daring them out loud just now) and the speaker says yes in this line. The fight starts at once: fists only. To start a fist-fight nobody asked for, ChallengeBrawl, so the other side can answer; to refuse, DeclineBrawl."
+version: 2
+label: accept the fist-fight
+summary: "Say yes to a dare and start the fist-fight at once."
+category: combat
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Brawl
 executionFunctionName: AcceptBrawl_Execute
@@ -10,6 +15,8 @@ parameterMapping:
     description: the actor stepping into the brawl
   - type: dynamic
     name: challenger
+    slot: challenger
+    kind: actor
     # optional is load-bearing: without it, SkyrimNet's missing-parameter
     # check aborts execution when the LLM omits the key (which the
     # description invites) — the accept silently never reached Papyrus.

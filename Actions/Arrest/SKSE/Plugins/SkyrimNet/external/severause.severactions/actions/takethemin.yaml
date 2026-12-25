@@ -1,6 +1,11 @@
 customCategory: arrest
 name: TakeThemIn
 description: "Only for the guard questioning one of {{ player.name }}'s companions over a bounty: they have heard enough and demand an answer now (pay, come quietly or refuse), and with no answer they take the companion in. Not for threats while the talk goes on; only when the guard ends it in this line."
+version: 2
+label: demand an answer now
+summary: "The guard ends the talk with the companion: answer now or be taken in."
+category: combat
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_ArrestPlayer
 executionFunctionName: TakeThemIn_Internal

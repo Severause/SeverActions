@@ -1,6 +1,11 @@
 customCategory: camp
 name: PromoteCampToBase
 description: "Use when {{ player.name }} and the speaker decide, in this line, that the camp pitched here becomes the company's permanent base. Nothing is rebuilt: tonight's camp simply stays standing while the company is away and can be built out. Not for pitching a new camp."
+version: 2
+label: make camp permanent
+summary: "Turn the camp pitched here into the company's permanent base."
+category: world
+risk: medium
 questEditorId: SeversHearth
 scriptName: SeversHearth_Camp
 executionFunctionName: PromoteCampToBase

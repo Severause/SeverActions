@@ -1,6 +1,11 @@
 customCategory: items
 name: SearchCorpse
 description: "Use when someone wants to know what a dead body nearby carried and the speaker goes to look now. Nothing is taken; what it carried is revealed so they, or whoever asked, can choose what to take next with LootCorpse."
+version: 2
+label: search a body
+summary: "Go and see what a dead body nearby carries, taking nothing."
+category: items
+risk: normal
 questEditorId: SeverActions
 scriptName: SeverActions_Loot
 executionFunctionName: SearchCorpse_Execute
@@ -10,6 +15,10 @@ parameterMapping:
     description: the actor searching the body
   - type: dynamic
     name: corpseName
+    slot: body
+    kind: actor
+    infer: true
+    choicesFrom: 'get_nearby_actor_choices(npc.UUID, "dead")'
     description: "the dead person's name (e.g. 'Bandit', 'Stormcloak Soldier', a named NPC)"
 enabled: true
 eligibilityRules:

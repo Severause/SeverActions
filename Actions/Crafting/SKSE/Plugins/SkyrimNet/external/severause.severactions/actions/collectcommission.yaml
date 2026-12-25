@@ -1,6 +1,11 @@
 customCategory: crafting
 name: CollectCommission
 description: "Use when {{ player.name }} has come for the finished order this smith or tailor is holding for them and wants it now. This one action shows the balance due, takes it and hands the item over, so no separate payment or hand-over is needed. Not while the order is only being mentioned or {{ player.name }} is putting the pickup off."
+version: 2
+label: hand over finished order
+summary: "Give the player the finished order held for them and take the balance due."
+category: economy
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Crafting
 executionFunctionName: CollectCommission_Internal

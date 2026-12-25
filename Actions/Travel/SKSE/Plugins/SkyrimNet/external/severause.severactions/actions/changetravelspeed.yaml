@@ -2,6 +2,11 @@
 customCategory: sa_journeys
 name: ChangeTravelSpeed
 description: "Use when the speaker, already on the way to a destination, changes pace in this line: {{ player.name }} tells them to hurry or slow down, or sudden danger or urgency calls for it. Not for setting out."
+version: 2
+label: change pace
+summary: "Speed up or slow down on the trip the speaker is already making."
+category: movement
+risk: normal
 questEditorId: SeverActions
 scriptName: SeverActions_Travel
 executionFunctionName: SetTravelSpeedNatural
@@ -11,6 +16,13 @@ parameterMapping:
     description: the actor changing their stride
   - type: dynamic
     name: speed
+    slot: pace
+    kind: choice
+    infer: true
+    choices:
+      run: "Hurrying, as fast as they can."
+      jog: "A brisk pace."
+      walk: "Slow and easy."
     description: "one word: run, jog or walk ('hurry' means run, 'brisk' means jog, 'slow' means walk)"
 enabled: true
 eligibilityRules:

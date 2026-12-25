@@ -1,6 +1,13 @@
 customCategory: sa_companionship
 name: ResumeFollowing
 description: "Use when {{ player.name }} calls back someone who is waiting for them, a companion or someone tagging along who was told to wait ('come on', 'follow me'), and they pick up and follow again in this line. Not for someone already walking with {{ player.name }}, who needs no action unless they pass the call on to others who are waiting, and not for rejoining after being sent home (SetCompanion)."
+version: 2
+label: follow again
+summary: "Stop waiting and follow the player again now that they call."
+category: follower
+risk: normal
+group: follower_state
+exclusive: true
 questEditorId: SeverActions
 scriptName: SeverActions_FollowerManager
 executionFunctionName: CompanionFollowWith
@@ -10,6 +17,9 @@ parameterMapping:
     description: the companion picking up the road again
   - type: dynamic
     name: alsoFollowing
+    slot: others_called
+    kind: actor
+    many: true
     description: "the other companions or people tagging along whom the player calls back along with the speaker in this same line, by their exact names as listed in Nearby Actors, as one text, comma-separated (e.g. 'Rin, Rayya'); for 'all of you' or 'everyone', those nearby who were waiting. Never the speaker, a bystander, someone already walking with the player, or someone told to stay. Leave empty when only the speaker comes"
     optional: true
     default: ""

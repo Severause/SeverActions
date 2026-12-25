@@ -1,6 +1,11 @@
 customCategory: arrest
 name: PayOffCharge
 description: "Only for a companion a guard has stopped over their bounty: in this line the speaker hands over their own coin to settle it, the fine or, when the bounty is large, the bribe the guard will take. Not for offering, bargaining or asking {{ player.name }} for money; only when the coin changes hands now. Short of coin, the offer is gone."
+version: 2
+label: pay the fine
+summary: "A companion stopped over a bounty hands the guard their own coin to settle it."
+category: combat
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_ArrestPlayer
 executionFunctionName: PayOffCharge_Internal

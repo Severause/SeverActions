@@ -1,6 +1,11 @@
 customCategory: sa_ambush
 name: ThugStandDown
 description: "Only for one of the armed group holding {{ player.name }} in an ambush standoff, once {{ player.name }} has given them real reason to back off: paid them, released the captive they came for, frightened them, or talked them down. The whole group lowers their weapons and leaves. Not while they still mean to fight, and not as a feint."
+version: 2
+label: call off the ambush
+summary: "The armed group holding the player backs off, now that the player has given them reason to."
+category: combat
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Ambush
 executionFunctionName: ThugStandDown_Execute

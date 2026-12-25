@@ -1,6 +1,11 @@
 customCategory: employment
 name: HireRetainer
 description: "Use when the speaker has just agreed, in this conversation, to work for {{ player.name }} running a venture (a mine, shop, farm, forge, fencing, a guard post, mercenary contracts and the like), with both the work and how the money flows settled. They become a retainer who earns gold and goods off-screen every week while {{ player.name }} is away. A coerced deal counts once they give in. Not for asking, offering, bargaining still under way, or maybe-someday talk; not for someone who will travel at {{ player.name }}'s side (Companionship) or a chief pledging a whole camp (OutlawCamp)."
+version: 2
+label: work for the player
+summary: "Become the player's retainer: the job and the pay have just been agreed."
+category: economy
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Enterprises
 executionFunctionName: HireRetainer
@@ -10,9 +15,34 @@ parameterMapping:
     description: the NPC agreeing to become {{ player.name }}'s retainer
   - type: dynamic
     name: job
+    slot: job
+    kind: choice
+    open: true
+    choices:
+      miner: "Digs ore."
+      merchant: "Runs a shop or stall."
+      alchemist: "Brews and sells potions."
+      farmer: "Works a farm."
+      fence: "Moves stolen goods; illegal."
+      mercenary: "Contract fighting and caravan work."
+      courtesan: "Paid companionship."
+      guard: "Stands watch at a post."
+      lumberjack: "Fells and saws timber."
+      blacksmith: "Works a forge."
+      hunter: "Hunts for meat and hides."
+      brewer: "Brews ale and mead."
+      tanner: "Tans hides into leather."
     description: "the work they agreed to, one word: miner, merchant, alchemist, farmer, fence (moving stolen goods; illegal), mercenary (contract fighting and caravan work), courtesan (paid companionship), guard (standing watch at a post), lumberjack, blacksmith, hunter, brewer or tanner"
   - type: dynamic
     name: arrangement
+    slot: terms
+    kind: choice
+    choices:
+      employed: "A fixed weekly wage; the player keeps the output. The usual willing hire."
+      partnership: "No wage; earnings are split evenly."
+      tribute: "Coerced: they hand over a cut under duress."
+      sworn: "A wage for service alone, such as a kept guard or servant."
+      enslaved: "Coerced and unpaid."
     description: "how the money works, one word: employed (a fixed weekly wage, all output kept; the usual willing hire), partnership (no wage, earnings split 50/50), tribute (coerced: they hand over a cut under duress; also 'indentured', 'vassalage'), sworn (a wage for service alone: a kept guard at a post, or a servant; also 'retained'), enslaved (coerced and unpaid; also 'slave', 'thrall', 'captive')"
     optional: true
     default: "employed"

@@ -1,6 +1,11 @@
 customCategory: magic
 name: TeachSpell
 description: "Use only when {{ player.name }} asks to learn a spell the speaker knows and the speaker agrees in this line, or the speaker offered and {{ player.name }} has just accepted; the lesson starts now, a short practice that can fail, or go wrong, on a harder spell. Not for talk about magic, an offer not yet accepted, or a lesson promised for later. Spells only; a Shout is TeachShout. The speaker learning from {{ player.name }} is LearnSpell; teaching someone else is TeachSpellTo."
+version: 2
+label: teach the player magic
+summary: "Start a lesson now in which the speaker teaches the player a spell."
+category: magic
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_SpellTeach
 executionFunctionName: TeachSpell
@@ -10,6 +15,10 @@ parameterMapping:
     description: the actor passing the spell on
   - type: dynamic
     name: spellName
+    slot: spell
+    kind: choice
+    choicesFrom: 'sever_pick_spells(npc.UUID)'
+    open: true
     description: "the spell being taught, by its name alone as listed under the speaker's known spells, without the words in parentheses after it (e.g. 'Fireball', 'Close Wounds', 'Oakflesh')"
 enabled: true
 defaultPriority: 5

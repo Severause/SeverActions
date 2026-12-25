@@ -1,6 +1,11 @@
 customCategory: magic
 name: StudySpellTome
 description: "Use only when the speaker decides, in this line, to start studying a spell tome they carry, to learn its spell over the next hours of quiet reading. Their tomes: {{ sever_spell_tomes(npc.UUID) }}. One far beyond them may still be tried; they know it, and it can go badly. Not for reading a book aloud, or learning from {{ player.name }} (LearnSpell)."
+version: 2
+label: study a spell tome
+summary: "Start studying a spell tome the speaker carries, to learn its spell."
+category: magic
+risk: normal
 questEditorId: SeverActions
 scriptName: SeverActions_SpellTeach
 executionFunctionName: StudySpellTome
@@ -10,6 +15,10 @@ parameterMapping:
     description: the actor who studies the tome
   - type: dynamic
     name: tomeName
+    slot: tome
+    kind: choice
+    choicesFrom: 'sever_pick_tomes(npc.UUID)'
+    open: true
     description: "the spell the tome teaches, or the tome's title, as the speaker carries it (e.g. 'Fireball', 'Spell Tome: Oakflesh')"
 enabled: true
 defaultPriority: 5

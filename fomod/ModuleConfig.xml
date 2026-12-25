@@ -6,19 +6,6 @@
 
     <requiredInstallFiles>
         <folder source="00 Core" destination="" priority="0"/>
-        <!-- Magelight UI, the in-game interface host, ships as CORE: without
-             it SeverActions has no interface beyond the MCM. Staged into
-             "98 Magelight UI/00 Core" by build_fomod_zip.ps1 from Magelight's
-             own build stage (runtime files only: host DLL + Ultralight runtime
-             + GPU backend + VR keyboard page + Papyrus tier + licences). ONE
-             folder entry: stripping that prefix lays SKSE/, Interface/,
-             Scripts/ at the Data root. A separately installed Magelight must
-             be this version or newer (VERSION.txt beside the runtime). -->
-        <folder source="98 Magelight UI/00 Core" destination="" priority="1"/>
-        <!-- Phantasm, the renderer that draws SA's pictures (the Outfits mirror, the item Inspect view, the party
-             cutouts), ships as CORE the same way: staged into "97 Phantasm/00 Core" by build_fomod_zip.ps1 from
-             Phantasm's build (Phantasm.dll) and its repo's data/ (its carrier movie and licences). -->
-        <folder source="97 Phantasm/00 Core" destination="" priority="1"/>
         <folder source="10 Modules/followers" destination="" priority="0"/>
         <folder source="10 Modules/companions" destination="" priority="0"/>
         <folder source="10 Modules/social" destination="" priority="0"/>
@@ -56,7 +43,11 @@
                     <plugins order="Explicit">
 
                         <plugin name="Basic Actions">
-                            <description>Core follower, item, reading, property, and magic actions:
+                            <description>SeverActions needs two other mods, no longer included in this download. Install both from Nexus Mods:
+• Magelight UI (mod 193303) draws the menu, the popups and the quick wheel
+• Phantasm (mod 197470) draws the Outfits mirror, the item view and the automatic faces
+
+Core follower, item, reading, property, and magic actions:
 • Start/Stop Following
 • Pick Up Item (items, flora, ingredients)
 • Use Item
@@ -706,6 +697,7 @@ Recommended if you want camping integrated into the SeverActions experience.</de
                 </dependencies>
                 <files>
                     <folder source="Actions/Travel" destination="" priority="1"/>
+                    <folder source="Actions/Travel-Economy" destination="" priority="1"/>
                 </files>
             </pattern>
             <pattern>

@@ -1,6 +1,11 @@
 customCategory: items
 name: LootCorpse
 description: "Use when the speaker decides or agrees to strip a dead body nearby, and does it now: coin from a bandit's belt, a soldier's blade. If nobody knows what the body carries yet, SearchCorpse first. Only the dead; never a living or unconscious person."
+version: 2
+label: loot a body
+summary: "Take things from a dead body nearby."
+category: items
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Loot
 executionFunctionName: LootCorpse_Execute
@@ -10,9 +15,15 @@ parameterMapping:
     description: the actor kneeling to take from the dead
   - type: dynamic
     name: corpseName
+    slot: body
+    kind: actor
+    infer: true
+    choicesFrom: 'get_nearby_actor_choices(npc.UUID, "dead")'
     description: "the dead person's name (e.g. 'Bandit', 'Stormcloak Soldier', a named NPC)"
   - type: dynamic
     name: itemsToTake
+    slot: items_to_take
+    kind: text
     description: "what to take: 'all', 'valuables', 'gold', a category (weapons, armor, jewelry, potions, food, ingredients, books, soul gems, ammo, scrolls, gems), or a comma-separated list of item names or categories ('Iron Sword, potions')"
     optional: true
     default: "all"

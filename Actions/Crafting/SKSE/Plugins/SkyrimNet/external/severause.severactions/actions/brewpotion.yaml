@@ -1,6 +1,11 @@
 customCategory: crafting
 name: BrewPotion
 description: "Use when the speaker commits in this line to brewing a named potion now for someone who asked for it: a healing draught, an antidote, a tonic. They go to the nearest alchemy lab, brew it and hand it over; it costs nothing. Potions only, not poisons. Not for brewing already under way, tidying ingredients, or selling a potion already in stock (Economy). Cooking food is CookMeal; smithing is CraftItem."
+version: 2
+label: brew a potion
+summary: "Go to an alchemy lab now, brew a named potion and hand it over."
+category: items
+risk: normal
 questEditorId: SeverActions
 scriptName: SeverActions_Crafting
 executionFunctionName: BrewPotion_Internal
@@ -10,12 +15,21 @@ parameterMapping:
     description: the actor working the mortar and pestle
   - type: dynamic
     name: potionName
+    slot: potion
+    kind: text
     description: "the potion's in-game name or its effect ('Potion of Minor Healing', 'Cure Disease')"
   - type: dynamic
     name: recipient
+    slot: recipient
+    kind: actor
+    infer: true
     description: "who receives it: exact name as listed in Nearby Actors, or the player's name"
   - type: dynamic
     name: itemCount
+    slot: quantity
+    kind: number
+    min: 1
+    max: 999
     description: "how many; above 1 only when several were asked for"
     optional: true
     default: 1

@@ -1,6 +1,11 @@
 customCategory: economy
 name: ReduceDebt
 description: "Use when the speaker, who is owed money by this person, agrees in this exchange to take an amount off what they owe with no coin paid, for work, a favor, goods or goodwill. Once the deal is agreed, not while offering or haggling. Coin payments settle debts by themselves (RepayDebt, CollectPayment); cancelling everything they owe is ForgiveDebt."
+version: 2
+label: reduce their debt
+summary: "Take an agreed amount off what this person owes the speaker, with no coin paid."
+category: economy
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Debt
 executionFunctionName: ReduceDebt_Execute
@@ -10,9 +15,15 @@ parameterMapping:
     description: the actor who is OWED the coin and is choosing to lower the debt
   - type: dynamic
     name: debtor
+    slot: debtor
+    kind: actor
+    infer: true
     description: "who owes the speaker: exact name as listed in Nearby Actors, or the player's name"
   - type: dynamic
     name: amount
+    slot: gold
+    kind: number
+    min: 1
     description: "gold to take off what they owe, a whole number; more than they owe simply clears it"
 enabled: true
 eligibilityRules:

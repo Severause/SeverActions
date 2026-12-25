@@ -1648,11 +1648,14 @@ Event OnCellLoadedReapplyHome(string eventName, string strArg, float numArg, For
                         npcA.EvaluatePackage()
                         DebugMsg("CellLoad self-heal: stripped stray schedule aliases from active follower " + npcA.GetDisplayName())
                     EndIf
-                ElseIf HoldsAnySchedAlias(npcA) && !_OnJourney(npcA) && !_HeldByAnotherMod(npcA)
-                    _ReassertSchedAssistsFor(npcA)
+                ElseIf HoldsAnySchedAlias(npcA) && _CanRecoverSchedule(npcA)
                     _EnsureHeldSchedAnchors(npcA)
-                    npcA.SetAV("WaitingForPlayer", 2)
-                    SeverActionsNative.EscalatedReEvaluate(npcA, 1500)
+                    If HoldsAnySchedAlias(npcA)
+                        _ReassertSchedAssistsFor(npcA)
+                        npcA.SetAV("WaitingForPlayer", 2)
+                        ; The verifier handles stale walks after an unloaded handoff. No unconditional resetAI.
+                        SeverActionsNative.NativeEvaluatePackage(npcA)
+                    EndIf
                 EndIf
             EndIf
             j += 1
@@ -1701,11 +1704,13 @@ Event OnCellLoadedReapplyHome(string eventName, string strArg, float numArg, For
     EndWhile
 EndEvent
 
+Bool Function _CanRecoverSchedule(Actor akActor)
+    Return akActor && !akActor.IsDeleted() && akActor.Is3DLoaded() && !akActor.IsDead() && !akActor.IsInCombat() && !IsRegisteredFollower(akActor) && !SeverActionsNativeExt.Native_GetHomeSceneSuspended(akActor) && _SchedHoldBlock(akActor) == 0
+EndFunction
+
 Event OnHomeFallbackReassert(string eventName, string strArg, float numArg, Form sender)
-    {HomeSandboxVerifier found a dismissed homed NPC on no package or a dynamic (FF) one: nothing of SA's is running. A
-     track-only NPC's assist override dropped, an anchor link was lost (re-made), or the alias itself was lost
-     (re-seated through the reconcile, which picks the hour's type). A re-evaluate cannot select an override that is
-     gone.}
+    {The verifier requests a fresh evaluation after an off-screen shift or a confirmed schedule fault.
+     The legacy home sandbox uses the same event without a requested type.}
     Actor akActor = sender as Actor
     If !akActor
         Return
@@ -1715,18 +1720,25 @@ Event OnHomeFallbackReassert(string eventName, string strArg, float numArg, Form
         Return
     EndIf
     If SchedSystemActive()
-        If HoldsAnySchedAlias(akActor)
-            _ReassertSchedAssistsFor(akActor)
-            _EnsureHeldSchedAnchors(akActor)
-            akActor.SetAV("WaitingForPlayer", 2)
-            SeverActionsNative.EscalatedReEvaluate(akActor, 1500)
-            DebugMsg("HomeFallback: re-asserted dropped home override for " + akActor.GetDisplayName())
-        Else
-            ; Alias itself was lost (not just the override) — re-seat it fresh.
-            StorageUtil.SetIntValue(akActor, KEY_LAST_SCHEDULED_TYPE, -99)
-            ReconcileSchedAliasesFor(akActor)
-            SeverActionsNative.EscalatedReEvaluate(akActor, 1500)
-            DebugMsg("HomeFallback: re-seated lost home schedule alias for " + akActor.GetDisplayName())
+        ; The actor can change shifts, unload or start following between the scan and this event.
+        Int requested = numArg as Int
+        If (strArg != "schedule" && strArg != "schedule-stuck") || !_CanRecoverSchedule(akActor) || requested < 0 || requested != _DesiredSchedType(akActor)
+            Return
+        EndIf
+        If ReconcileSchedAliasesFor(akActor) != requested || !IsSchedAliasContentValid(akActor, requested)
+            Return
+        EndIf
+        If !_CanRecoverSchedule(akActor) || _EnsureSchedAnchor(akActor, requested) < 0
+            Return
+        EndIf
+        _ReassertSchedAssistsFor(akActor)
+        akActor.SetAV("WaitingForPlayer", 2)
+        If strArg == "schedule-stuck" && akActor.GetCurrentPackage() == GetSchedPackageForType(requested) && _CanRecoverSchedule(akActor) && _DesiredSchedType(akActor) == requested
+            SeverActionsNative.NativeResetAI(akActor)
+            SeverActionsNativeExt2.Sched_ReportHandoff(akActor, requested, "reset-stuck")
+        ElseIf _CanRecoverSchedule(akActor)
+            SeverActionsNative.NativeEvaluatePackage(akActor)
+            SeverActionsNativeExt2.Sched_ReportHandoff(akActor, requested, "reasserted")
         EndIf
     Else
         ; Legacy (pre-schedule) path — re-apply via the marker slot.
@@ -3664,6 +3676,57 @@ Function DeclineCompanionRequest(Actor akActor)
     Debug.Notification(SeverActionsNativeExt2.Native_L10nFmt("followermanager.recruitDeclined", akActor.GetDisplayName()))
 EndFunction
 
+Function JoinForFree(Actor akActor)
+    If akActor && !SeverActionsNativeExt2.Agreement_Blocks(akActor, "companion")
+        RegisterFollower(akActor)
+    EndIf
+EndFunction
+
+Bool Function PartyService(Actor worker, Actor principal, String service, String role, Bool execute)
+    {Check before signing and again on dispatch. Never sell an active duty twice.}
+    If !worker || worker == Game.GetPlayer() || worker.IsDead() || worker.IsInCombat() || worker.IsPlayerTeammate() || IsRegisteredFollower(worker)
+        Return False
+    EndIf
+    If _RefuseInCustody(worker, True) || SeverActions_ModuleBase.AuditRefusesFollow(worker) || SeverActionsNativeExt.Native_Kidnap_GetPhase(worker) >= 2
+        Return False
+    EndIf
+    SeverActions_Follow fs = GetFollowScript()
+    If !fs || _OnErrand(worker) || fs.HasFollowPackage(worker) || !SeverActions_Follow.StartFollowing_IsEligible(worker) || SeverActionsNativeExt2.Travel_GetPhaseByActor(worker) > 0
+        Return False
+    EndIf
+    Form workplace = SeverActionsNative.Native_GetWorkLoc(worker)
+    If service == "attendant"
+        If workplace || !principal || principal == worker || principal == Game.GetPlayer() || principal.IsDead() || principal.IsInCombat() || !GetGuardAnchorKeyword()
+            Return False
+        EndIf
+        If execute
+            If role == "none"
+                role = ""
+            EndIf
+            AttendNPC(worker, principal, _CleanAttendRole(role))
+            Return SeverActionsNative.Native_GetWorkLoc(worker) == principal
+        EndIf
+        Return True
+    EndIf
+    If (workplace as Actor) || (IsFollowHandsOff(worker) && !(service == "escort" && _UnledInTracking(worker)))
+        Return False
+    EndIf
+    If service == "companion" && CanRecruitMore()
+        If execute
+            RegisterFollower(worker)
+            Return IsRegisteredFollower(worker)
+        EndIf
+        Return True
+    ElseIf service == "escort"
+        If execute
+            fs.StartFollowing(worker)
+            Return fs.HasFollowPackage(worker) && !IsRegisteredFollower(worker)
+        EndIf
+        Return True
+    EndIf
+    Return False
+EndFunction
+
 Function RegisterFollower(Actor akActor)
     {Add an actor to the follower roster and start them following. With NFF
      installed, NFF recruits them first (see below).}
@@ -5002,6 +5065,9 @@ EndFunction
 Function AttendSomeone_Execute(Actor akActor, Actor akPrincipal, String asRole = "")
     {The AttendSomeone action: the speaker takes up attending akPrincipal in their work hours, as AttendNPC. Already
      attending them, only the role changes. Never the player, on either side.}
+    If akActor && SeverActionsNativeExt2.Agreement_Blocks(akActor, "attendant")
+        Return
+    EndIf
     Actor playerRef = Game.GetPlayer()
     If !akActor || !akPrincipal || akPrincipal == akActor || akActor == playerRef || akPrincipal == playerRef || akPrincipal.IsDead()
         Debug.Trace("[SeverActions_FollowerManager] AttendSomeone: refused")
@@ -6311,7 +6377,13 @@ Bool Function FillGuardAlias(Actor akActor)
         Debug.Trace("[SeverActions] GuardAlias: GetNthAlias(" + freeIdx + ") on SeverActions_GuardQuest returned a non-ReferenceAlias - ESP corrupt?")
         Return false
     EndIf
+    If al.GetReference()
+        Return false
+    EndIf
     al.ForceRefTo(akActor)
+    If al.GetReference() != akActor
+        Return false
+    EndIf
     SeverActionsNativeExt.Native_SetGuardAliasIndex(akActor, freeIdx)
     DebugMsg("GuardAlias: " + akActor.GetDisplayName() + " -> guard alias " + freeIdx)
     Return true
@@ -6517,7 +6589,7 @@ String Function _SchedHoldText(Int aiWhy)
     ElseIf aiWhy == SCHED_HOLD_TEAMMATE_NO_HOME
         Return "not held: a player teammate with no home (skipped)"
     ElseIf aiWhy == SCHED_HOLD_ANCHOR_MISSING
-        Return "held, but the spot's anchor link is missing (no marker to re-link)"
+        Return "schedule deferred: destination anchor unavailable"
     ElseIf aiWhy == SCHED_HOLD_ARRESTED
         Return "not held: under arrest (an arrest's prisoner)"
     ElseIf aiWhy == SCHED_HOLD_CONFRONTING
@@ -6531,11 +6603,13 @@ EndFunction
 Int Function _EnsureSchedAnchor(Actor akActor, Int aiType)
     {Re-links the anchor aiType's package needs. Work and relax only when akActor has none: a steward visit points
      WorkAnchorKW at the retainer it visits, and FollowTargetKW is also an arrest escort's. Home is the DLL's check
-     (Sched_EnsureHomeAnchor), which replaces a link to anything but her own marker. 0 linked already (or no keyword on
-     this ESP), 1 re-linked, -1 missing (no marker, or the engine refused). A later drop is PackageManager's to heal.}
+     (Sched_EnsureHomeAnchor), which replaces a link to anything but her own marker. 0 linked already, 1 re-linked, -1 unavailable (including a shared link in use). A later drop is PackageManager's to heal.}
     ; No GetLinkedRef in this function: a link whose target was freed crashes the game when the VM is handed it, so
     ; the DLL answers by address.
     If aiType == SCHEDULE_HOME
+        If !GetHomeBAnchorKeyword()
+            Return -1
+        EndIf
         Int homeState = SeverActionsNativeExt2.Sched_EnsureHomeAnchor(akActor, GetHomeMarkerB(akActor))
         If homeState == 1
             DebugMsg("SchedAlias: re-linked " + akActor.GetDisplayName() + "'s " + GetSchedTypeName(aiType) + " anchor")
@@ -6562,10 +6636,17 @@ Int Function _EnsureSchedAnchor(Actor akActor, Int aiType)
         kw = GetPlayBAnchorKeyword()
     EndIf
     ; LinkedRef_Probe: 1 = no link, 2 = linked to marker, 0 = linked elsewhere (also an older DLL's answer).
-    If !kw || SeverActionsNativeExt2.LinkedRef_Probe(akActor, marker, kw) != 1
-        Return 0
+    If !kw || !marker || marker.IsDeleted()
+        Return -1
     EndIf
-    If !marker
+    If aiType == SCHEDULE_WORK && _WorkAnchorOnVisit(akActor, marker, kw)
+        Return 0   ; a steward visit holds the link on the retainer and drives them: keep the seat
+    EndIf
+    Int probe = SeverActionsNativeExt2.LinkedRef_Probe(akActor, marker, kw)
+    If probe == 2
+        Return 0
+    ElseIf probe != 1
+        ; A visit or escort owns the link. Never overwrite it or aim a new package at it.
         Return -1
     EndIf
     SeverActionsNativeExt.LinkedRef_SetPermanent(akActor, marker, kw)
@@ -6578,6 +6659,18 @@ Int Function _EnsureSchedAnchor(Actor akActor, Int aiType)
     Return 1
 EndFunction
 
+Bool Function _WorkAnchorOnVisit(Actor akActor, ObjectReference akMarker, Keyword akKeyword)
+    {True when a marker worker's work link points at a person (SeverActions_Enterprises.PostStewardVisit).}
+    Return !(akMarker as Actor) && SeverActionsNativeExt2.LinkedRef_HeldByActor(akActor, akKeyword)
+EndFunction
+
+Function _GuardFallbackOnFullPool(Actor akActor, Int aiType)
+    {A guard-mode worker who gets no work seat still needs the fallback guard override.}
+    If aiType == SCHEDULE_WORK && (SeverActionsNative.Native_GetWorkLoc(akActor) as Actor)
+        ReinforceSchedWorkGuard(akActor)
+    EndIf
+EndFunction
+
 Function _EnsureHeldSchedAnchors(Actor akActor)
     {_EnsureSchedAnchor for each type akActor holds. Notes ANCHOR_MISSING, or clears the note, for the card.}
     Bool held = false
@@ -6587,11 +6680,15 @@ Function _EnsureHeldSchedAnchors(Actor akActor)
         If SeverActionsNativeExt.Native_GetSchedAliasIndex(akActor, t) >= 0
             held = true
             If _EnsureSchedAnchor(akActor, t) < 0
+                EmptySchedAlias(akActor, t)
                 missing = true
             EndIf
         EndIf
         t += 1
     EndWhile
+    If missing
+        akActor.EvaluatePackage()
+    EndIf
     If held
         If missing
             _NoteSchedHold(akActor, SCHED_HOLD_ANCHOR_MISSING)
@@ -6658,8 +6755,36 @@ Bool Function FillSchedAlias(Actor akActor, Int aiType, Bool abParkTeammate = fa
     If !akActor
         Return false
     EndIf
-    If SeverActionsNativeExt.Native_GetSchedAliasIndex(akActor, aiType) >= 0
-        _EnsureSchedAnchor(akActor, aiType)
+    Int why = _SchedHoldBlock(akActor, abParkTeammate)
+    If why > 0
+        _NoteSchedHold(akActor, why)
+        SeverActionsNativeExt2.Sched_ReportHandoff(akActor, aiType, "blocked")
+        Return false
+    EndIf
+    If aiType == SCHEDULE_HOME && akActor.Is3DLoaded() && SeverActionsNativeExt.Native_GetHomeSceneSuspended(akActor)
+        _NoteSchedHold(akActor, SCHED_HOLD_SCENE)
+        SeverActionsNativeExt2.Sched_ReportHandoff(akActor, aiType, "scene")
+        Return false
+    EndIf
+    If !IsSchedAliasContentValid(akActor, aiType)
+        ; The co-save can lose an index while the engine retains its seat. Adopt only our own reference.
+        Int actual = SeverActionsNativeExt2.Sched_AliasIndexIn(akActor, GetSchedQuestForType(aiType))
+        ReferenceAlias existing = GetSchedAlias(aiType, actual)
+        If existing && existing.GetReference() == akActor
+            SeverActionsNativeExt.Native_SetSchedAliasIndex(akActor, aiType, actual)
+        ElseIf SeverActionsNativeExt.Native_GetSchedAliasIndex(akActor, aiType) >= 0
+            EmptySchedAlias(akActor, aiType)
+        EndIf
+    EndIf
+    If IsSchedAliasContentValid(akActor, aiType)
+        If _EnsureSchedAnchor(akActor, aiType) < 0
+            ; Never leave a broken destination driving this actor. Other types remain seated.
+            EmptySchedAlias(akActor, aiType)
+            akActor.EvaluatePackage()
+            _NoteSchedHold(akActor, SCHED_HOLD_ANCHOR_MISSING)
+            SeverActionsNativeExt2.Sched_ReportHandoff(akActor, aiType, "anchor-unavailable")
+            Return false
+        EndIf
         ; Guard mode layers on the WORK alias: a worker switched to guarding a
         ; person later already holds one and still needs the guard seat.
         If aiType == SCHEDULE_WORK && (SeverActionsNative.Native_GetWorkLoc(akActor) as Actor)             && SeverActionsNativeExt.Native_GetGuardAliasIndex(akActor) < 0
@@ -6671,34 +6796,42 @@ Bool Function FillSchedAlias(Actor akActor, Int aiType, Bool abParkTeammate = fa
                 EndIf
             EndIf
         EndIf
+        _NoteSchedHold(akActor, 0)
         Return true   ; already seated
-    EndIf
-    Int why = _SchedHoldBlock(akActor, abParkTeammate)
-    If why > 0
-        _NoteSchedHold(akActor, why)
-        Return false
-    EndIf
-    ; HOME waits out a scene whose quest seats her in an alias with packages: CheckSceneSuspendedHomes
-    ; sets the flag (Sched_GetSceneSuspendMismatched, SceneHold.h) and restores the hold when it ends; an
-    ; ambient scene sets none. Only while loaded: the restore skips an actor without 3D, and an unloaded
-    ; one is seated as before (the fill clears the flag).
-    If aiType == SCHEDULE_HOME && akActor.Is3DLoaded() && SeverActionsNativeExt.Native_GetHomeSceneSuspended(akActor)
-        _NoteSchedHold(akActor, SCHED_HOLD_SCENE)
-        Return false
     EndIf
     Int freeIdx = FindFreeSchedAlias(aiType)
     If freeIdx < 0
         _NoteSchedPoolExhausted(aiType)
         _NoteSchedHold(akActor, SCHED_HOLD_POOL_FULL)
+        SeverActionsNativeExt2.Sched_ReportHandoff(akActor, aiType, "pool-full")
+        _GuardFallbackOnFullPool(akActor, aiType)
         Return false
     EndIf
     ReferenceAlias al = GetSchedAlias(aiType, freeIdx)
     If !al
+        SeverActionsNativeExt2.Sched_ReportHandoff(akActor, aiType, "invalid-alias")
         Debug.Trace("[SeverActions] SchedAlias: GetNthAlias(" + freeIdx + ") on " + GetSchedTypeName(aiType) + " quest returned a non-ReferenceAlias - ESP corrupt?")
         Return false
     EndIf
-    Int anchorState = _EnsureSchedAnchor(akActor, aiType)
+    ; A pool scan may span frames. Check again before taking a seat, then read back ForceRefTo.
+    If _SchedHoldBlock(akActor, abParkTeammate) > 0 || (aiType == SCHEDULE_HOME && akActor.Is3DLoaded() && SeverActionsNativeExt.Native_GetHomeSceneSuspended(akActor))
+        SeverActionsNativeExt2.Sched_ReportHandoff(akActor, aiType, "deferred")
+        Return false
+    EndIf
+    If _EnsureSchedAnchor(akActor, aiType) < 0
+        _NoteSchedHold(akActor, SCHED_HOLD_ANCHOR_MISSING)
+        SeverActionsNativeExt2.Sched_ReportHandoff(akActor, aiType, "anchor-unavailable")
+        Return false
+    EndIf
+    If al.GetReference()
+        SeverActionsNativeExt2.Sched_ReportHandoff(akActor, aiType, "seat-taken")
+        Return false
+    EndIf
     al.ForceRefTo(akActor)
+    If al.GetReference() != akActor
+        SeverActionsNativeExt2.Sched_ReportHandoff(akActor, aiType, "force-failed")
+        Return false
+    EndIf
     SeverActionsNativeExt.Native_SetSchedAliasIndex(akActor, aiType, freeIdx)
     Bool addedAssist = false
     If aiType == SCHEDULE_WORK && (SeverActionsNative.Native_GetWorkLoc(akActor) as Actor)
@@ -6733,11 +6866,7 @@ Bool Function FillSchedAlias(Actor akActor, Int aiType, Bool abParkTeammate = fa
         akActor.EvaluatePackage()
     EndIf
     _ClearSchedPoolExhausted(aiType)
-    If anchorState < 0
-        _NoteSchedHold(akActor, SCHED_HOLD_ANCHOR_MISSING)
-    Else
-        _NoteSchedHold(akActor, 0)
-    EndIf
+    _NoteSchedHold(akActor, 0)
     DebugMsg("SchedAlias: " + akActor.GetDisplayName() + " -> " + GetSchedTypeName(aiType) + " alias " + freeIdx)
     Return true
 EndFunction
@@ -6800,7 +6929,7 @@ Int Function ReconcileSchedAliasesFor(Actor akActor)
     {The per-NPC schedule function (post-migration). Picks the one desired alias type from the hour and the
      assignments, fills it, empties every other type, and records the transition in KEY_LAST_SCHEDULED_TYPE. Returns
      that type: SCHEDULE_HOME/WORK/PLAY; -1 released to her own AI (a home-less NPC outside her work and relax hours);
-     -99 while _SchedHoldBlock says SA must hold nothing (every alias emptied, the reason noted).}
+     -99 for an intentional block or a deferred handoff (keep other seats and retry).}
     If !akActor || akActor.IsDeleted()
         Return -99
     EndIf
@@ -6824,34 +6953,34 @@ Int Function ReconcileSchedAliasesFor(Actor akActor)
         EndIf
         Return -99
     EndIf
-    Int nowType = DetermineScheduleTypeFor(akActor)
-    Int desired = -1
-    ; HomeHoldCore::DesiredType (the native schedule filter) is this resolution's twin: keep the two identical.
-    If nowType == SCHEDULE_WORK && SeverActionsNative.Native_GetWorkLoc(akActor)
-        desired = SCHEDULE_WORK
-    ElseIf nowType == SCHEDULE_PLAY && SeverActionsNative.Native_GetPlayLoc(akActor)
-        desired = SCHEDULE_PLAY
-    ElseIf GetAssignedHome(akActor) != ""
-        desired = SCHEDULE_HOME
-    EndIf
-    If desired < 0
-        ; Released and unblocked: a reason noted while a hold lasted is stale (the card derives "off schedule").
-        _NoteSchedHold(akActor, 0)
-    EndIf
+    Int desired = _DesiredSchedType(akActor)
     Int lastType = StorageUtil.GetIntValue(akActor, KEY_LAST_SCHEDULED_TYPE, -99)
-    If lastType == desired
-        If desired >= 0 && !IsSchedAliasContentValid(akActor, desired)
-            SeverActionsNativeExt.Native_SetSchedAliasIndex(akActor, desired, -1)
-            FillSchedAlias(akActor, desired)
+    Bool steady = lastType == desired
+    If desired < 0
+        ; Off shift without a home is an intentional release.
+        _NoteSchedHold(akActor, 0)
+    ElseIf steady && IsSchedAliasContentValid(akActor, desired)
+        If _EnsureSchedAnchor(akActor, desired) < 0
+            EmptySchedAlias(akActor, desired)
+            akActor.EvaluatePackage()
+            _NoteSchedHold(akActor, SCHED_HOLD_ANCHOR_MISSING)
+            SeverActionsNativeExt2.Sched_ReportHandoff(akActor, desired, "anchor-unavailable")
+            Return -99
         EndIf
+    Else
+        ; Both a change of shift and a lost seat must succeed before any other type is removed.
+        If !FillSchedAlias(akActor, desired)
+            Return -99
+        EndIf
+        If !IsSchedAliasContentValid(akActor, desired)
+            SeverActionsNativeExt2.Sched_ReportHandoff(akActor, desired, "seat-lost")
+            Return -99
+        EndIf
+        steady = false
+    EndIf
+    If steady
         _EmptyExtraSchedAliases(akActor, desired)
         Return desired
-    EndIf
-    ; Transition: fill what is desired BEFORE emptying the rest. Emptied first, she briefly holds no schedule package;
-    ; an NPC without 3D who re-picks a package then takes her own (most often near her editor location) and keeps
-    ; that unloaded walk after the new alias lands, until her 3D loads.
-    If desired >= 0
-        FillSchedAlias(akActor, desired)
     EndIf
     If desired != SCHEDULE_HOME
         EmptySchedAlias(akActor, SCHEDULE_HOME)
@@ -6864,7 +6993,26 @@ Int Function ReconcileSchedAliasesFor(Actor akActor)
     EndIf
     StorageUtil.SetIntValue(akActor, KEY_LAST_SCHEDULED_TYPE, desired)
     akActor.EvaluatePackage()
+    If desired >= 0
+        SeverActionsNativeExt2.Sched_ReportHandoff(akActor, desired, "committed")
+    Else
+        SeverActionsNativeExt2.Sched_ReportHandoff(akActor, desired, "released")
+    EndIf
     DebugMsg("SchedAlias: " + akActor.GetDisplayName() + " schedule -> " + GetSchedTypeName(desired))
+    Return desired
+EndFunction
+
+Int Function _DesiredSchedType(Actor akActor)
+    Int nowType = DetermineScheduleTypeFor(akActor)
+    Int desired = -1
+    ; HomeHoldCore::DesiredType (the native schedule filter) is this resolution's twin: keep the two identical.
+    If nowType == SCHEDULE_WORK && SeverActionsNative.Native_GetWorkLoc(akActor)
+        desired = SCHEDULE_WORK
+    ElseIf nowType == SCHEDULE_PLAY && SeverActionsNative.Native_GetPlayLoc(akActor)
+        desired = SCHEDULE_PLAY
+    ElseIf GetAssignedHome(akActor) != ""
+        desired = SCHEDULE_HOME
+    EndIf
     Return desired
 EndFunction
 
@@ -6914,7 +7062,7 @@ Function ReinforceSchedWorkGuard(Actor akActor)
         Return
     EndIf
     ; Read last, just before the add: an arrest that began since this tick's reconcile must not get it back.
-    If SeverActionsNativeExt2.Sched_HoldYield(akActor) > 0
+    If SeverActionsNativeExt2.Sched_HoldYield(akActor) > 0 || _EnsureSchedAnchor(akActor, SCHEDULE_WORK) < 0
         Return
     EndIf
     ActorUtil.AddPackageOverride(akActor, guardPkg, 110, 1)
@@ -6949,7 +7097,7 @@ Function _AdoptOverrideGuardsFromList(String listKey)
         If npc && !npc.IsDeleted() && (SeverActionsNative.Native_GetWorkLoc(npc) as Actor)
             If SeverActionsNativeExt.Native_GetGuardAliasIndex(npc) < 0 \
                 && StorageUtil.GetIntValue(npc, KEY_LAST_SCHEDULED_TYPE, -99) == SCHEDULE_WORK
-                If FillGuardAlias(npc)
+                If _SchedHoldBlock(npc) == 0 && _EnsureSchedAnchor(npc, SCHEDULE_WORK) >= 0 && FillGuardAlias(npc)
                     Package guardPkg = GetWorkGuardPackage()
                     If guardPkg
                         ActorUtil.RemovePackageOverride(npc, guardPkg)
@@ -7852,7 +8000,7 @@ Function _ReassertSchedAssistsFor(Actor npc)
     If npc.IsDeleted() || _OnJourney(npc) || SeverActionsNativeExt2.Sched_HoldYield(npc) > 0
         Return
     EndIf
-    If guardDuty
+    If guardDuty && IsSchedAliasContentValid(npc, SCHEDULE_WORK) && _EnsureSchedAnchor(npc, SCHEDULE_WORK) >= 0
         Package guardPkg = GetWorkGuardPackage()
         If guardPkg
             ActorUtil.AddPackageOverride(npc, guardPkg, 110, 1)
@@ -7861,7 +8009,7 @@ Function _ReassertSchedAssistsFor(Actor npc)
     If trackOnly
         Int t = 0
         While t < 3
-            If SeverActionsNativeExt.Native_GetSchedAliasIndex(npc, t) >= 0
+            If IsSchedAliasContentValid(npc, t) && _EnsureSchedAnchor(npc, t) >= 0
                 Package v2 = GetSchedPackageForType(t)
                 If v2
                     Int prio = 100

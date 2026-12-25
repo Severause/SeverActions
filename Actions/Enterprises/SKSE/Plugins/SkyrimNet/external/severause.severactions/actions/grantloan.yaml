@@ -1,6 +1,11 @@
 customCategory: employment
 name: GrantLoan
 description: "Use when {{ player.name }} agrees, in this exchange, to lend the speaker the sum they asked for. The gold leaves {{ player.name }}'s purse now, and the speaker repays it from their own weekly earnings; {{ player.name }}'s cut is untouched. Nothing happens if {{ player.name }} is short of the sum. Not for sympathy, let-me-think, or a promise to lend later."
+version: 2
+label: take the loan
+summary: "Take the loan the speaker asked for, which the player has just agreed to give."
+category: economy
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Enterprises
 executionFunctionName: GrantLoan

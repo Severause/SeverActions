@@ -1,9 +1,14 @@
 customCategory: sa_companionship
 name: SetCompanion
-description: "Use when the speaker clearly agrees in this line to join {{ player.name }} as a traveling companion for the road ahead: a sellsword or bodyguard shaking on terms to walk at {{ player.name }}'s side, an old friend signing on, a dismissed companion rejoining. Not for 'maybe one day', an offer they will think over, someone only coming along for a short way (TagAlong), or a companion who was only told to wait (ResumeFollowing)."
+description: "Unpaid only. For a fee use AcceptAgreement. Use when the speaker clearly agrees in this line to join {{ player.name }} as a traveling companion for the road ahead: a volunteer agreeing to walk at {{ player.name }}'s side, an old friend signing on, a dismissed companion rejoining. Not for 'maybe one day', an offer they will think over, someone only coming along for a short way (TagAlong), or a companion who was only told to wait (ResumeFollowing)."
+version: 2
+label: join as companion
+summary: "Agree now to join the player as a traveling companion for the road ahead."
+category: follower
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_FollowerManager
-executionFunctionName: RegisterFollower
+executionFunctionName: JoinForFree
 parameterMapping:
   - type: speaker
     name: akActor

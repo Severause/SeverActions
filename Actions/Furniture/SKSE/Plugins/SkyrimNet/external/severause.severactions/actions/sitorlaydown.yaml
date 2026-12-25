@@ -1,6 +1,11 @@
 customCategory: sa_furniture
 name: SitOrLayDown
 description: "Use when the speaker, in this line, sits down, lies down to sleep or kneels to pray at nearby furniture, or {{ player.name }} offers them a seat and they take it. Not for talk about resting, and not mid-argument, mid-fight or while introducing themselves. The furniture must be listed under Nearby Objects."
+version: 2
+label: sit or lie down
+summary: "Sit, lie down or kneel at furniture nearby right now."
+category: movement
+risk: normal
 questEditorId: SeverActions
 scriptName: SeverActions_Furniture
 executionFunctionName: UseFurniture_Execute
@@ -10,7 +15,10 @@ parameterMapping:
     description: the actor settling in
   - type: dynamic
     name: furniture
-    description: "the RefID of an entry under Nearby Objects, copied exactly; never a name, a distance or a guess"
+    kind: choice
+    choicesFrom: 'get_nearby_furniture_choices(npc.UUID, 1000)'
+    infer: true
+    description: "the furniture to use, one listed under Nearby Objects: its RefID, copied exactly, never a name or a guess"
 enabled: true
 eligibilityRules:
   - conditions:

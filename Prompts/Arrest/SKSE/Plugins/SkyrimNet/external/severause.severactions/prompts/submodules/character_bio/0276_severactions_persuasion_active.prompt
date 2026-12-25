@@ -3,6 +3,7 @@
    persuasion); only that guard, only while the hearing lasts. Action rules render only where an action can be
    chosen (_actionsOffered: NPC dialogue and the drill-down). #}
 {% set _actionsOffered = render_mode == "action" or (render_mode == "full" and default(responseTarget.type, "none") != "none") %}
+{% set _v2 = sever_actions_v2(actorUUID) != "" %}
 {% if player and player.UUID and actorUUID != player.UUID %}
 {% set inPersuasionMode = get_script_property("SeverActions", "SeverActions_ArrestPlayer", "InPersuasionMode") %}
 {% set confrontingGuard = get_script_property("SeverActions", "SeverActions_ArrestPlayer", "ConfrontingGuard") %}
@@ -15,8 +16,8 @@
 {{ actor.name }} has stopped {{ playerName }} over a {{ confrontingBounty }} gold bounty, and {{ playerName }} is trying to talk their way out of arrest.
 - {{ actor.name }} hears {{ playerName }} out and judges the case: a genuine, compelling argument, or excuses?
 {% if _actionsOffered %}
-- Once {{ subj }} has decided, select the **Arrest** action category, then **AcceptPersuasion** to let {{ playerName }} go, or **RejectPersuasion** if {{ playerName }} must face justice. While still listening, just talk; the verdict is not due on the first line.
-- Until the verdict, no other action category.
+- Once {{ subj }} has decided, {% if _v2 %}use the **accept their explanation** action to let {{ playerName }} go, or **reject their explanation** if {{ playerName }} must face justice.{% else %}select the **Arrest** action category, then **AcceptPersuasion** to let {{ playerName }} go, or **RejectPersuasion** if {{ playerName }} must face justice.{% endif %} While still listening, just talk; the verdict is not due on the first line.
+- Until the verdict, take no other action.
 - The line that gives the verdict says why, in character.
 {% endif %}
 {% if confrontingBounty >= 1000 %}

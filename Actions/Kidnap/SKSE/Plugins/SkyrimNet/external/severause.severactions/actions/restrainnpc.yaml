@@ -1,6 +1,11 @@
 customCategory: sa_captives
 name: RestrainNPC
-description: "Use when the speaker, in this line, is ordered by {{ player.name }} or someone with authority over them to seize someone who is here, or decides to do it themselves; also to pick back up a prisoner left standing bound or tied to furniture. The speaker binds their hands and leads them at their heel. Never {{ player.name }} or their companions; not for threats, 'hold still' or plans. To leave them tied, TieCaptiveToFurniture; to deliver someone elsewhere, KidnapNPC; for the jail, Arrest."
+description: "Use when the speaker, in this line, is ordered by {{ player.name }} or someone with authority over them to seize someone who is here, or decides to do it themselves; also to pick back up a prisoner left standing bound or tied to furniture. The speaker binds their hands and leads them at their heel. One person each time; the speaker can lead several, so use it again for the next one, but not for someone they already lead. Never {{ player.name }} or their companions; not for threats, 'hold still' or plans. To leave them tied, TieCaptiveToFurniture; to deliver someone elsewhere, KidnapNPC; for the jail, Arrest."
+version: 2
+label: tie someone up
+summary: "Seize someone here, bind their hands and lead them along."
+category: combat
+risk: high
 questEditorId: SeverActions
 scriptName: SeverActions_Kidnap
 executionFunctionName: RestrainNPC
@@ -10,6 +15,8 @@ parameterMapping:
     description: the NPC carrying out the restraint (the speaker)
   - type: dynamic
     name: targetName
+    slot: captive
+    kind: actor
     description: "exact name of the person to restrain, who must be here (e.g. 'Nazeem'); never the player or the player's companions"
 enabled: true
 defaultPriority: 8
@@ -63,14 +70,10 @@ eligibilityRules:
     logicalOperator: "AND"
     required: true
   - conditions:
-      # Already leading a prisoner? Nothing left to ask for. The store allows
-      # one captive per captor, so this action could only ever refuse - and an
-      # LLM handed an action it cannot use calls it every dialogue round
-      # (owner report 2026-09-07). Deliberately the NARROW test: a captor
-      # whose prisoner is parked (standing bound, or chained to furniture)
-      # still sees this, because since LeashCaptive was retired this is the
-      # only way to pick a captive back up.
-      - decoratorName: "has_captive_in_hand"
+      # Hidden while it could only refuse (already fetching or marching a captive,
+      # or leading as many as one person can): an LLM handed an action it cannot
+      # use calls it every dialogue round. Leading one or two is not that.
+      - decoratorName: "sever_captive_hands_full"
         arguments: ["currentActor"]
         comparisonOperator: "=="
         expectedValue: ""

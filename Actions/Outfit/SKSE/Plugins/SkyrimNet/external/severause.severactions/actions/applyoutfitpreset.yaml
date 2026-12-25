@@ -1,6 +1,11 @@
 customCategory: outfit
 name: ApplyOutfitPreset
 description: "Use when the speaker changes into one of their saved outfits right now, because {{ player.name }} asked or they decided to. Takes off what they wear and puts that outfit on. Their saved outfits: {{ sever_outfit_presets(npc.UUID) }}. Not for single pieces (EquipArmor), putting back what they just took off (GetDressed), or a passing remark about what would suit them."
+version: 2
+label: change outfit
+summary: "Change into one of the speaker's saved outfits right now."
+category: items
+risk: normal
 questEditorId: SeverActions
 scriptName: SeverActions_Outfit
 executionFunctionName: ApplyOutfitPreset_Execute
@@ -10,6 +15,10 @@ parameterMapping:
     description: the actor changing clothes
   - type: dynamic
     name: presetName
+    slot: outfit
+    kind: choice
+    choicesFrom: 'sever_pick_outfits(npc.UUID)'
+    open: true
     description: "which saved outfit to wear, spelled exactly as one of the saved outfit names in the description (e.g. 'home', 'travel')"
 enabled: true
 eligibilityRules:

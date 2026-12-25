@@ -1,5 +1,53 @@
 # SeverActions Changelog
 
+## v4.9.5 - Signed and Sealed
+
+**Magelight UI and Phantasm are no longer included. Install both as their own mods:** Magelight UI (Nexus mod 193303, 1.5.0 or newer) draws the menu, the popups and the quick wheel, and Phantasm (Nexus mod 197470) draws the Outfits mirror, the item view and the automatic faces. SeverActions used to carry a copy of each, and when that copy won over a newer one you had installed yourself, the menu or the pictures broke. If either is missing or too old, or an old copy from SeverActions is still in the way after a Merge, a message at the main menu says which one and what to do, and the menu and wheel keys say so when Magelight UI is missing.
+
+Installing this version: install it over 4.9.4 with Replace. Saves load as they are, and the installer's pages and choices are the same. Replace every file: the plugin and the scripts are checked against each other when a save loads, and a mix of two versions stops with a message. Going back to an older version afterwards is not supported.
+
+**Looking ahead: aside from minor bugfix updates, the next major update might not be save safe, because of how much is changing under the hood. If you are in the middle of a playthrough, plan to finish it on 4.9.x.**
+
+**Agreements: paid journeys, hires and services you confirm.** When you and an NPC agree on terms, they can now put them to you as a card to sign or decline before any gold moves: a paid journey with a task, weekly employment, joining you as a companion, escorting you for a while, or attending someone else (new action: AcceptAgreement). A journey can take an advance with the rest owed afterwards, and you can keep a signed copy of the paper. A weekly hire for a trade the pack does not have opens the hire window instead: name the trade and wage there, or have them travel with you for a one-time fee. Ordinary requests with no pay work as before. What was agreed is remembered in later talk, and only by the people who were there. If you settle a deal in talk and the NPC never acts on it, SeverActions can read the exchange with an extra background model call and put the card up itself. Nothing is paid until you confirm, and the Background AI switch turns this off.
+
+**Assignments on the Enterprises page.** A paid journey with a task is tracked from the road to the report: where they were last seen, whether they arrived, the report once the work is done, what was paid and what is outstanding. Settle the balance when you meet them, or offer to in conversation (new action: SettleAgreement), send them back, or close an assignment that has gone nowhere. You can ask “Can you take the rest now?” or ask about the report in the same turn as you offer payment. You still confirm the exact outstanding balance before any gold changes hands. A charge interrupted by a load is refunded unless the trip had already started.
+
+**Followers can go and buy their own meal.** A hungry follower walks to an innkeeper or merchant in the same place, asks about one dish they can afford from real stock, and pays for it (new action: BuyMeal). Spending is off by default: turn it on with Meal Budget on the Survival page (Rules > Hunger), where Gold They Keep sets what a follower never spends below. Only companions SeverActions itself leads buy meals: not ones led by NFF or another framework, and none in Tracking mode.
+
+**Restrain a whole group.** One person can now bind and lead up to eight captives instead of one, whether you do it with the hotkey or an NPC does it. They are taken one at a time, and captives left standing bound or tied to furniture do not count towards the eight. It works with or without Leash Framework: with it, the first captive is on the wrist chain and the rest get a collar and rope of their own. When several people share a name, like a band of Bandits, the one still free is picked first, and freeing or tying one never lets go of the others. Captives who fall behind on a fast travel or at a door catch up with whoever leads them.
+
+**Merchant prices follow the barter screen.** A merchant's quoted prices are worked out from the game's barter values for you and their stock, and the price and quantity are checked again before the trade goes through, so an outdated offer is refused and no gold moves. If you want merchants to haggle, Haggling Room in Settings > Currency & Debt says how far they may move; it is off by default.
+
+**Commissions can be cancelled.** The ledger has a Cancel order button that returns half the deposit (Settings > Currency & Debt changes the share), and Recover deposit for an order that can no longer be made, which returns all of it. A declined pickup or a missed payment leaves the order where it was.
+
+**Rent and wages keep running until you end them.** A recurring agreement stays active after you pay it or forgive it, the ledger has End agreement (anything already due stays owed), and the person being paid can end it in conversation (new action: EndRecurringDebt). Long waits and travel bill every full period, up to the limit, and payments go to the oldest debt first.
+
+**Courier letters wait until you have them.** A letter stays queued until it is in your pack. A trip that is cancelled or lost is tried again, and a save during a delivery no longer makes a second copy.
+
+**No more brawls lost without a punch.** A burst of equipment changes could end a fight in a forfeit that nobody chose. Gear is now checked as it is, disarming gets a short grace period, and an NPC cannot surrender in the first seconds.
+
+**Home and work routines are checked.** When an NPC's schedule switches, the new post is confirmed before the old one is let go, and a routine that stalls is repaired.
+
+**Trips within a city stay in the city.** A trip across Riften could be routed out onto the roads and back, many times longer than the walk itself.
+
+**Hunger, tiredness and cold add up properly.** Small amounts are no longer lost between updates, and a meal a follower eats on their own counts once.
+
+**Companions.** Banter is dropped if the pair have moved apart or set off somewhere, and they may stay quiet or answer briefly. An NPC can look at a book or letter they carry when you ask about it (new action: InspectDocument, Items category). An unresolved grievance now carries into what people make of you and into employment. Relationship assessments that name the wrong companion are rejected.
+
+**Give Gold always takes the gold from you.** With Allow Conjured Gold on, gold you gave someone was created for them and never left your purse, and it could still pay down what you owed them. You now always pay with your own coin, and if you have less than the amount you hand over what you have. NPCs can still give gold they do not carry while the setting is on.
+
+**Followers stay put when you load.** With Auto-Sandbox at Home on, loading a save made while followers were relaxing pulled them all onto you, even in the same room. A follower already in your cell now stays where they are.
+
+**Ready for SkyrimNet 1.5's new actions.** SkyrimNet 1.5 gives NPCs one short list of things they can do and checks that they meant it before anything happens. Every SeverActions action now has a plain name on that list, sits in the right group, and says which details it needs, so a fine or a tip nobody put a number on no longer stops it, and an NPC can pick the actual chair or chest in front of them, or the exact spell, saved outfit, book, drink or piece of gear they have. Our prompts name actions the way 1.5 does. The same files work on SkyrimNet 1.4, where nothing changes. SkyrimNet 1.5 is still a test release.
+
+**Smaller fixes.** Searching and looting hit the container you mean when several stand close together. An NPC searching or looting one now kneels at a chest or sack and stands at a barrel or wardrobe, where they used to just stand there. Spell lessons and study only report success when the spell was really learned. Camp actions are offered to the right people. Up to sixteen captives now stay kneeling when you leave and come back; before, only fifteen did. Captives in an existing save carry over.
+
+**Retainers can make things.** A retainer on a custom job, or working as a Blacksmith, Tanner, Miner, Farmer or Hunter, has a Making row on the card: pick an item from the game's cooking, smithing, smelting and tanning recipes and how much of it a week, up to a limit that grows with their tier. Each trade is offered its own work: a blacksmith the forge and smelter, a tanner the tanning rack plus leather and hide armor, a miner the smelter, a farmer the cooking pot and oven, a hunter the cooking pot and tanning rack, and a custom job any of them. They take the materials from the wares chest of their hold and put the goods back in it, and the goods take the place of your share of their coin, by as much of their week as the order takes. Their own share, their wage and their usual weekly goods are unchanged. If materials run short they make what they can and the card says what is missing. Merchants in that hold leave a week's materials for the order on the shelves.
+
+**You can stop retainers bringing an item.** On the Enterprises page, each item of a retainer's waiting goods and of last week's haul is now a button: select it and no trade makes or stocks that item again. A hold's shelves have a Never Bring button on each row, and Settings > Enterprises lists every item, where you can take one off again, the three SeverActions ships included. A change holds from the next haul without a restart, and goods you already hold stay. The list is the same `SeverActions_GoodsSkip.json` beside the SKSE logs that could be edited by hand since 4.9.3, and is kept per install.
+
+**Fewer quest items among a retainer's goods.** An item a quest hands out is no longer goods when nothing else in the world stocks it: on some load orders a mod's reward list carries Jarrin Root, and an alchemist could bring it. Ordinary things a quest also makes (a bottle of mead, frost salts for a fetch) are still goods. An item with no world model, a script's placeholder, is never goods either (armor aside). This is a small change: on a large load order it takes out a handful of items. What a mod hands out only through its own scripts cannot be told apart from ordinary stock, which is what the new button is for.
+
 ## v4.9.4 - Pen and Pardon
 
 Magelight UI 1.12.5 (`98 Magelight UI`) and Phantasm 1.3.4 (`97 Phantasm`) are bundled and always install with the core. If you also run Magelight UI or Phantasm as its own mod, let the newer copy win.

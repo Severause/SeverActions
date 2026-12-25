@@ -69,34 +69,39 @@ Function OnChronoDead(String asTickName)
 EndFunction
 
 Bool Function ServiceBool(String asSvc, Form akA, Form akB, String asArg, Float afArg)
-    {Each answers True once forwarded, False without the module or a needed actor.
-     "jailStrip" (Arrest): pull akA off the schedule, whose holds would otherwise fight the
-     jail sandbox (a just-jailed prisoner) or outrank the arrest packages (a retainer going
-     on task as a guard).
-     "leaveSchedule" (SpellCast, Crafting, Arrest): YieldSchedule(akA) for an NPC the schedule holds,
-     whose alias packages outrank the caller's crafter or caster alias, or whose fallback overrides
-     outrank an arrest's prisoner packages; False when she holds no schedule alias (her fallback
-     overrides still come off).
-     "rerecruit" (Brawl, the MCM's Re-Recruit): RegisterFollower(akA). A caller without this
-     module reseats them in their own framework instead.
-     "sandbox" / "stopSandbox" (Kidnap): Follow's wait sandbox on / off, for a kidnapper
-     guarding a hold.
-     "dismiss": DismissCompanion(akA) - sends home, a deliberate exit (so NFF dismisses too).
-     "leaveToAttack" (Combat's AttackTarget, Enterprises' RenounceCampOath): LeaveToAttack(akA,
-     akB) - akA leaves the player's service before turning on akB, the player or another
-     companion; False when akA was not on the roster.
-     "custodyHold" / "custodyRelease" (Arrest, ArrestPlayer's parley): CustodyHold / CustodyRelease(akA) - the guards take
-     a rostered follower, or let them go; False when akA is not on the roster.
-     "tripHold" / "tripRelease" (TravelCore): TripHold / TripRelease(akA) - a journey parks a follower NFF has
-     seated in NFF's wait, and hands them back; False when NFF does not seat akA (tripHold: or it already waits).
-     "assignHome": AssignHome(akA, asArg), asArg the location name; False when it is "".
-     "clearHome": ClearHome(akA). "purge": ForceRemoveFollower(akA), the MCM's Force Remove.
-     "resetAll" (no actor): UnregisterFollower(x, false) for every follower - the ordinary
-     dismiss (SA's own recruits lose SA's flags) without send-home or NFF's dismiss.
-     "schedPoolExhausted" (no actor): answers GetSchedPoolExhausted(afArg), afArg the pool
-     (0 home, 1 work, 2 relax) - set when that alias pool ran out, cleared when a slot frees.
-     An unanswered name gets the base default, never another service's work.}
+    {Paid companion, escort and attendant services check readiness at 0 and start at 1.
+     Other services return True once forwarded, False without the module or a needed actor.}
+    ; "jailStrip" (Arrest): pull akA off the schedule, whose holds would otherwise fight the
+    ; jail sandbox (a just-jailed prisoner) or outrank the arrest packages (a retainer going
+    ; on task as a guard).
+    ; "leaveSchedule" (SpellCast, Crafting, Arrest): YieldSchedule(akA) for an NPC the schedule holds,
+    ; whose alias packages outrank the caller's crafter or caster alias, or whose fallback overrides
+    ; outrank an arrest's prisoner packages; False when she holds no schedule alias (her fallback
+    ; overrides still come off).
+    ; "rerecruit" (Brawl, the MCM's Re-Recruit): RegisterFollower(akA). A caller without this
+    ; module reseats them in their own framework instead.
+    ; "sandbox" / "stopSandbox" (Kidnap): Follow's wait sandbox on / off, for a kidnapper
+    ; guarding a hold.
+    ; "dismiss": DismissCompanion(akA) - sends home, a deliberate exit (so NFF dismisses too).
+    ; "leaveToAttack" (Combat's AttackTarget, Enterprises' RenounceCampOath): LeaveToAttack(akA,
+    ; akB) - akA leaves the player's service before turning on akB, the player or another
+    ; companion; False when akA was not on the roster.
+    ; "custodyHold" / "custodyRelease" (Arrest, ArrestPlayer's parley): CustodyHold / CustodyRelease(akA) - the guards take
+    ; a rostered follower, or let them go; False when akA is not on the roster.
+    ; "tripHold" / "tripRelease" (TravelCore): TripHold / TripRelease(akA) - a journey parks a follower NFF has
+    ; seated in NFF's wait, and hands them back; False when NFF does not seat akA (tripHold: or it already waits).
+    ; "assignHome": AssignHome(akA, asArg), asArg the location name; False when it is "".
+    ; "clearHome": ClearHome(akA). "purge": ForceRemoveFollower(akA), the MCM's Force Remove.
+    ; "resetAll" (no actor): UnregisterFollower(x, false) for every follower - the ordinary
+    ; dismiss (SA's own recruits lose SA's flags) without send-home or NFF's dismiss.
+    ; "schedPoolExhausted" (no actor): answers GetSchedPoolExhausted(afArg), afArg the pool
+    ; (0 home, 1 work, 2 relax) - set when that alias pool ran out, cleared when a slot frees.
+    ; An unanswered name gets the base default, never another service's work.
     ; The actor-less services, before the actor early-out.
+    If asSvc == "companion" || asSvc == "escort" || asSvc == "attendant"
+        SeverActions_FollowerManager provider = GetOwningQuest() as SeverActions_FollowerManager
+        Return provider && provider.PartyService(akA as Actor, akB as Actor, asSvc, asArg, afArg == 1.0)
+    EndIf
     If asSvc == "resetAll" || asSvc == "schedPoolExhausted"
         SeverActions_FollowerManager fmAll = GetOwningQuest() as SeverActions_FollowerManager
         If !fmAll

@@ -1,6 +1,11 @@
 customCategory: arrest
 name: ArrestPlayer
 description: "Use when the speaker decides in this line to enforce the bounty {{ player.name }} already owes in this hold and demands they answer for it now; {{ player.name }} then chooses: pay a small fine, or for a large one submit, resist, bribe or argue. Not for warnings or threats of arrest. If {{ player.name }} owes nothing here, the crime must be charged first (AddBountyToPlayer). An NPC is ArrestNPC."
+version: 2
+label: arrest the player
+summary: "A guard confronts the player over the bounty they owe and demands they answer for it now."
+category: combat
+risk: high
 questEditorId: SeverActions
 scriptName: SeverActions_ArrestPlayer
 executionFunctionName: ArrestPlayer_Internal

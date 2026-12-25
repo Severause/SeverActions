@@ -1,6 +1,11 @@
 customCategory: magic
 name: TeachShout
 description: "Use only when {{ player.name }} asks a master of the Voice to teach them and the speaker consents in this line, or the speaker offers and {{ player.name }} accepts: the next word of a Shout the speaker knows is spoken now and understood at once, no dragon soul needed; the game teaches whichever word {{ player.name }} still lacks. One word per request: after a lesson, the next waits until {{ player.name }} asks again. Not for talk of the Voice, a trial still to be passed, or a promise for later. Shouts the speaker can teach: {{ can_teach_shouts(npc.UUID) }}."
+version: 2
+label: teach a shout
+summary: "Teach the player the next word of a Shout the speaker knows, now."
+category: magic
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_SpellTeach
 executionFunctionName: TeachShout
@@ -10,6 +15,10 @@ parameterMapping:
     description: the master of the Voice passing the word on
   - type: dynamic
     name: shoutName
+    slot: shout
+    kind: choice
+    choicesFrom: 'sever_pick_shouts(npc.UUID)'
+    open: true
     description: "the Shout being taught, one of those listed as teachable (e.g. 'Unrelenting Force', 'Whirlwind Sprint', 'Fire Breath')"
 enabled: true
 defaultPriority: 5

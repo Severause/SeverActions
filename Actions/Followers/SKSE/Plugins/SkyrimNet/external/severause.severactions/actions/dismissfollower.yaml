@@ -1,6 +1,11 @@
 customCategory: sa_companionship
 name: DismissFollower
 description: "Use when {{ player.name }} tells the companion to go home or part ways now, or the companion agrees to that in this line: they leave {{ player.name }}'s company, head home, and can be asked back later. Not for waiting at this spot (WaitForPlayerHere), walking out in anger (FollowerLeaves), or a joke or 'maybe go home sometime'."
+version: 2
+label: part ways
+summary: "Leave the player's company now and go home, as the player asked or both agreed."
+category: follower
+risk: high
 questEditorId: SeverActions
 scriptName: SeverActions_FollowerManager
 executionFunctionName: DismissCompanion

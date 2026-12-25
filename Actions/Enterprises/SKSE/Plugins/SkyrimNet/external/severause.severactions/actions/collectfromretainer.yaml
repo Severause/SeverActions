@@ -1,6 +1,11 @@
 customCategory: employment
 name: CollectFromRetainer
 description: "Use when {{ player.name }} asks the speaker, their retainer, to hand over what they have earned since the last collection, now. The gold and goods pass to {{ player.name }} at once; a steward hands over the hold vault too. A retainer openly withholding tribute backs down and pays when {{ player.name }} comes to take it in person. Not for asking how business is going, or saying they will collect later."
+version: 2
+label: hand over my earnings
+summary: "Give the player what the speaker has earned for them since the last collection."
+category: economy
+risk: normal
 questEditorId: SeverActions
 scriptName: SeverActions_Enterprises
 executionFunctionName: CollectFromRetainer

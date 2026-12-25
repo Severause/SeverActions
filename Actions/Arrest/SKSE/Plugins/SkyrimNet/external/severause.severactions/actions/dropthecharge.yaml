@@ -1,6 +1,11 @@
 customCategory: arrest
 name: DropTheCharge
 description: "Only for the guard questioning one of {{ player.name }}'s companions over a bounty: the case truly moves them (an honest mistake, a lying witness, a story that holds up), so they let the charge drop and the bounty in this hold is wiped. Give it once the case is made, not on the first line; unmoved: PressTheCharge."
+version: 2
+label: drop the charge
+summary: "The guard questioning the player's companion is moved and lets the charge drop."
+category: combat
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_ArrestPlayer
 executionFunctionName: DropTheCharge_Internal

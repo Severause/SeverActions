@@ -1,6 +1,11 @@
 customCategory: economy
 name: CreateRecurringDebt
 description: "Use when both sides agree in this exchange to a payment that repeats on a schedule: weekly rent, monthly tribute, standing dues, a hireling's regular pay. Records the arrangement: the first cycle is owed at once and each cycle adds another; one arrangement per pair. Not for stating what something costs before they agree, and not for a one-off tab (CreateDebt). Wages of {{ player.name }}'s own retainers and stewards are Employment."
+version: 2
+label: agree regular payments
+summary: "Record an agreed payment that repeats, such as rent, dues or wages."
+category: economy
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Debt
 executionFunctionName: CreateRecurringDebt_Execute
@@ -10,20 +15,34 @@ parameterMapping:
     description: the actor striking the arrangement (usually the one being paid each cycle)
   - type: dynamic
     name: creditor
+    slot: creditor
+    kind: actor
+    infer: true
     description: "who is paid each cycle: exact name as listed in Nearby Actors, or the player's name"
   - type: dynamic
     name: debtor
+    slot: debtor
+    kind: actor
+    infer: true
     description: "who pays each cycle, named the same way; not the same person"
   - type: dynamic
     name: amount
+    slot: gold_per_cycle
+    kind: number
+    min: 1
     description: "gold per cycle, a whole number above 0"
   - type: dynamic
     name: reason
+    slot: what_for
+    kind: text
     description: "what it is for, a few words ('room rent', 'weekly wages')"
     optional: true
     default: "unspecified"
   - type: dynamic
     name: intervalDays
+    slot: days_between
+    kind: number
+    min: 1
     description: "days between charges: 1 daily, 7 weekly, 30 monthly"
     optional: true
     default: 7

@@ -1,6 +1,11 @@
 customCategory: camp
 name: BreakBase
 description: "Use only when {{ player.name }} and the speaker decide, in this line, to abandon the company's base for good. Strikes its tents and puts out the fire; the stash chest's contents are kept. Not for leaving it for a while (a base stands while the company is away), moving it, or tonight's field camp (BreakCamp)."
+version: 2
+label: abandon the base
+summary: "Strike the company's permanent base for good."
+category: world
+risk: high
 questEditorId: SeversHearth
 scriptName: SeversHearth_Camp
 executionFunctionName: BreakBase

@@ -1,6 +1,11 @@
 customCategory: economy
 name: ExtortGold
 description: "Use only when the victim gives in to the speaker's threat, or is overpowered, and the coin is taken now: a shakedown, toll or robbery that has succeeded. Takes the coin by force. The threat or demand itself is words: make it and wait for their answer. Not for payment that is fairly owed (CollectPayment)."
+version: 2
+label: take gold by force
+summary: "Take coin from a victim who has given in to the speaker's threat."
+category: economy
+risk: high
 questEditorId: SeverActions
 scriptName: SeverActions_Currency
 executionFunctionName: ExtortGold_Execute
@@ -10,9 +15,14 @@ parameterMapping:
     description: the actor making the threat
   - type: dynamic
     name: victim
+    slot: victim
+    kind: actor
     description: "who is robbed: exact name as listed in Nearby Actors, or the player's name"
   - type: dynamic
     name: amount
+    slot: gold
+    kind: number
+    min: 1
     description: "gold taken, a whole number"
 # Unregistered tags keep this action permanently ineligible (SkyrimNet ActionManager). Do not remove them until ExtortGold_Execute confirms with a player victim.
 tags:

@@ -1,6 +1,11 @@
 customCategory: items
 name: ReadBook
 description: "Use when the speaker is asked to read a book, note or letter aloud and agrees, or chooses to read one aloud now, from their own pack or {{ player.name }}'s. Reading carries on over the next lines until StopReading. Not for mentioning, recommending or discussing a book. Its real text appears only after this fires: open the book and find the page; never recite, quote or invent its contents."
+version: 2
+label: read aloud
+summary: "Start reading a carried book, note or letter aloud."
+category: items
+risk: normal
 questEditorId: SeverActions
 scriptName: SeverActions_Loot
 executionFunctionName: ReadBook_Execute
@@ -10,6 +15,10 @@ parameterMapping:
     description: the actor cracking open the book
   - type: dynamic
     name: bookName
+    slot: book
+    kind: choice
+    choicesFrom: 'sever_pick_books(npc.UUID)'
+    open: true
     description: "the exact title of a book or note the speaker or the player carries"
 enabled: true
 eligibilityRules:

@@ -1,6 +1,11 @@
 customCategory: camp
 name: EstablishCamp
 description: "Use when the speaker and {{ player.name }} settle, in this line, on making camp right here and now to rest, eat or keep watch. Pitches fire, tents and bedrolls where {{ player.name }} stands (outdoors only; the screen fades while it goes up). With no base yet this camp becomes the company's permanent base; while a base stands elsewhere it is only tonight's bivouac. Not for camping later or elsewhere ('we should camp soon', 'let's find a clearing'), and not as a question."
+version: 2
+label: make camp here
+summary: "Pitch a camp right here and now to rest, eat or keep watch."
+category: world
+risk: medium
 questEditorId: SeversHearth
 scriptName: SeversHearth_Camp
 executionFunctionName: EstablishCamp

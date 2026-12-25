@@ -1,6 +1,11 @@
 customCategory: arrest
 name: AddBountyToNPC
 description: "Use when the speaker charges someone here other than {{ player.name }} with a crime they saw them commit here and now (a companion caught stealing, a brawler, a vandal), adding gold to that person's own bounty in this hold. Not for crimes only mentioned, joked about, told as a past story or merely suspected. The charge stops no one: taking them in is ArrestNPC, in a later line. {{ player.name }}'s own crimes are AddBountyToPlayer."
+version: 2
+label: charge someone here
+summary: "Charge someone here, not the player, with a crime the speaker just saw, adding to their bounty."
+category: combat
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_ArrestBounty
 executionFunctionName: AddBountyToNPC_Internal
@@ -10,12 +15,36 @@ parameterMapping:
     description: the guard writing the charge into the books
   - type: dynamic
     name: suspect
+    slot: suspect
+    kind: actor
     description: "exact name of the person charged, who must be nearby (as listed in Nearby Actors); never the player"
   - type: dynamic
     name: bountyAmount
+    slot: bounty
+    kind: number
+    min: 25
+    max: 3000
+    infer: true
+    buckets:
+      petty: { min: 25, max: 75, representative: 50, criterion: "A small offence: contempt, a petty theft or picked pocket." }
+      ordinary: { min: 76, max: 200, representative: 125, criterion: "An ordinary offence: an assault, a theft, trespassing." }
+      serious: { min: 201, max: 500, representative: 300, criterion: "A serious offence: a valuable theft, a bad beating." }
+      grave: { min: 501, max: 3000, representative: 1500, criterion: "The gravest crimes: murder and the like." }
     description: "gold to add for the charge: assault 40-200, theft 75-300, murder 1000-3000, trespass 75-150, pickpocket 25-175, contempt 25-100, abuse_of_power 50-250; another crime by its severity, 25 for a petty one to 3000 for the gravest"
   - type: dynamic
     name: crimeType
+    slot: crime
+    kind: choice
+    infer: true
+    open: true
+    choices:
+      assault: "Hit or attacked someone."
+      theft: "Stole something."
+      murder: "Killed someone unlawfully."
+      trespass: "Was somewhere they had no right to be."
+      pickpocket: "Stole from a person's pockets."
+      contempt: "Openly defied or threatened the speaker after a warning."
+      abuse_of_power: "Used an office or authority to wrong someone."
     description: "the charge: one of assault, theft, murder, trespass, pickpocket, contempt (open defiance of the speaker), abuse_of_power; only when none of these fits, the crime in one to three words (arson, smuggling, necromancy)"
 enabled: true
 defaultPriority: 7

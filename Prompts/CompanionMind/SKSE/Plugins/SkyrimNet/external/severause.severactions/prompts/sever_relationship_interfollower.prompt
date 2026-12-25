@@ -15,7 +15,7 @@ Assessor: {{ npc.name }} ({{ npc.race }}{% if npc.class != "" and npc.class != "
 {{ bio }}
 {% endif %}
 
-Party members and {{ npc.name }}'s current opinion of each (use these exact names as targets):
+Party members and {{ npc.name }}'s current opinion of each (use the P codes as targets):
 {% set partyNames = [] %}
 {% for member in partyMembers %}
 {% set memberUUID = formid_to_uuid(member.formId) %}
@@ -23,7 +23,7 @@ Party members and {{ npc.name }}'s current opinion of each (use these exact name
 {% set memberNpc = decnpc(memberUUID) %}
 {% if memberNpc and memberNpc.name %}
 {% set partyNames = append(partyNames, memberNpc.name) %}
-- {{ memberNpc.name }} ({{ memberNpc.race }}{% if memberNpc.class != "" and memberNpc.class != "unknown" %}, {{ memberNpc.class }}{% endif %}): Affinity {{ member.affinity }} (-100 to 100, start 0), Respect {{ member.respect }} (0 to 100, start 30)
+- [{{ member.token }}] {{ memberNpc.name }} ({{ memberNpc.race }}{% if memberNpc.class != "" and memberNpc.class != "unknown" %}, {{ memberNpc.class }}{% endif %}): Affinity {{ member.affinity }} (-100 to 100, start 0), Respect {{ member.respect }} (0 to 100, start 30)
 {% endif %}
 {% endif %}
 {% endfor %}
@@ -114,10 +114,12 @@ Rules:
 - For each companion with changes, include a "blurb" — a 2-3 sentence summary (25-40 words) of how {{ npc.name }} feels about them, written in second person addressing {{ npc.name }} as "you" (voice example — never reuse its content: "You find her capable in a fight but reckless — she charges in without thinking and it puts the group at risk."). The blurb should reflect the TOTAL relationship (current affinity + respect + history), not just the latest change. Make each blurb unique — reference specific shared experiences, personality clashes, combat moments, or moral disagreements that shaped the opinion. Match the register to the numbers: affinity between -30 and +30 reads as reserved or ambivalent, and that is fine; low affinity is distance and friction, not hostility — insults belong only below -60 with a named grievance; high affinity is warmth that still sees the other's flaws. The opinion is not fixed, but never state what would change it — no recipes. Their current opinion of each companion, if they have one, is in the profile above (How You Feel About Your Companions), and the player may have corrected it: start from that text, change only what the new interactions change, and never bring back a grievance it no longer carries.
 
 Respond with ONLY this JSON. No spaces after colons. No explanation. One line.
-Use the target's exact name (string) from the party list above. Each companion gets their OWN individual affinity and respect changes based on {{ npc.name }}'s specific interactions with THAT companion. Do NOT give all companions the same values.
+Use the exact P code in brackets for each target, without brackets. Use each code once at most. Omit changes when a name could refer to more than one person and the evidence does not identify which one. Each companion gets their OWN individual affinity and respect changes based on {{ npc.name }}'s specific interactions with THAT companion. Do NOT give all companions the same values.
 
-Include "assessor" with the value "{{ npc.name }}", "src" with the value {{ npcFormId }}, "eid" with the value {{ maxEventId }}, "mid" with the value {{ maxMemoryId }}, and "did" with the value {{ diaryId }}:
-{% raw %}{"assessor":"Name","src":0,"pairs":[{"target":"Name","affinity":0,"respect":0,"blurb":"..."}],"eid":0,"mid":0,"did":0}{% endraw %}
+Include "assessor" with the exact code "{{ assessorToken }}", "eid" with the value {{ maxEventId }}, "mid" with the value {{ maxMemoryId }}, and "did" with the value {{ diaryId }}:
+{% raw %}{"assessor":"{% endraw %}{{ assessorToken }}{% raw %}","pairs":[],"eid":{% endraw %}{{ maxEventId }}{% raw %},"mid":{% endraw %}{{ maxMemoryId }}{% raw %},"did":{% endraw %}{{ diaryId }}{% raw %}}{% endraw %}
+For each change, put an object of this form in pairs, replacing P0 with the target's code and using the actual changes and opinion:
+{% raw %}{"target":"P0","affinity":0,"respect":0,"blurb":"..."}{% endraw %}
 {% else %}
 {% raw %}{"pairs":[],"eid":0,"mid":0,"did":0}{% endraw %}
 {% endif %}

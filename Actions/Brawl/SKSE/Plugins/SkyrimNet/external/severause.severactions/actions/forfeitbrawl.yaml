@@ -1,6 +1,11 @@
 customCategory: brawl
 name: ForfeitBrawl
-description: "Use when the speaker, in a fist-fight already under way, gives up in this line: hands up, done. The other fighter wins and both stand down unharmed. Not for taunts or a breather mid-fight. Surrendering a real armed fight is Combat."
+description: "Use when the speaker, in a fist-fight already under way, gives up in this line: explicitly concedes defeat. The other fighter wins and both stand down unharmed. Not for taunts or a breather mid-fight. Surrendering a real armed fight is Combat."
+version: 2
+label: concede the fist-fight
+summary: "Give up in a fist-fight already under way and admit defeat."
+category: combat
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Brawl
 executionFunctionName: ForfeitBrawl_Execute
@@ -26,6 +31,14 @@ eligibilityRules:
         arguments: ["currentActor"]
         comparisonOperator: "contains"
         expectedValue: "BRAWL ACTIVE"
+    logicalOperator: "AND"
+    required: true
+  - conditions:
+      # The native guard also rejects an early forfeit from a stale action list.
+      - decoratorName: "sever_brawl_state"
+        arguments: ["currentActor"]
+        comparisonOperator: "not_contains"
+        expectedValue: "BRAWL OPENING"
     logicalOperator: "AND"
     required: true
   - conditions:

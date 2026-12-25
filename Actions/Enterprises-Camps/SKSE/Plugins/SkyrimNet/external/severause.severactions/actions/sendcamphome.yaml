@@ -1,6 +1,11 @@
 customCategory: sa_outlawcamp
 name: SendCampHome
 description: "Use when the speaker, chief of the war band now at {{ player.name }}'s side, sends the crew home now: the job is done, the march is over, or {{ player.name }} lets them go. Every member stops following and returns to camp. Not mid-fight, and not for talk of going home once this is over."
+version: 2
+label: send the crew home
+summary: "The chief sends the war band at the player's side back to camp."
+category: follower
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Enterprises
 executionFunctionName: SendCampHome
@@ -28,16 +33,16 @@ eligibilityRules:
   - conditions:
       - decoratorName: "sever_camp_is_leader"
         arguments: ["currentActor"]
-        comparisonOperator: "=="
-        expectedValue: "1"
+        comparisonOperator: "!="
+        expectedValue: ""
     logicalOperator: "AND"
     required: true
   - conditions:
-      # Only a mustered band can be sent home — string-compared "1".
+      # Only a mustered band can be sent home. Check for a nonempty flag to avoid numeric coercion.
       - decoratorName: "sever_camp_mustered"
         arguments: ["currentActor"]
-        comparisonOperator: "=="
-        expectedValue: "1"
+        comparisonOperator: "!="
+        expectedValue: ""
     logicalOperator: "AND"
     required: true
   - conditions:

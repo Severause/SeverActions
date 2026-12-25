@@ -1,6 +1,11 @@
 customCategory: sa_outlawcamp
 name: ReleaseCampFromService
 description: "Use when {{ player.name }} tells the speaker's sworn camp, in this exchange, that it is released from service. Every member comes off {{ player.name }}'s books and keeps what it has, and the camp answers to nobody again. Not when the camp is complaining, bargaining or threatening to leave, or {{ player.name }} only muses about cutting them loose."
+version: 2
+label: leave their service
+summary: "The player has released the speaker's sworn camp, so it leaves their service now, whether or not it likes that."
+category: relationships
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Enterprises
 executionFunctionName: ReleaseCampFromService

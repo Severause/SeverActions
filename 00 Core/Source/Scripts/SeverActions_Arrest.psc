@@ -6335,6 +6335,12 @@ Event OnVerb_Arrest(String eventName, String strArg, Float numArg, Form sender)
     EndIf
     targetName = target.GetDisplayName()
     Actor target2 = SeverActions_ModuleBase.VerbActor(None, target2Fid, target2Name)
+    ; Which captive a captive verb means: the Law page sends the captive as target2, since a band can
+    ; share one name; the Actions page sends a typed name.
+    String captiveKey = strParam
+    If target2 && SeverActionsNativeExt.Native_Kidnap_GetPhase(target2) != 0
+        captiveKey = "#" + target2.GetFormID()
+    EndIf
     If target2
         target2Name = target2.GetDisplayName()
     ElseIf target2Name != ""
@@ -6404,7 +6410,7 @@ Event OnVerb_Arrest(String eventName, String strArg, Float numArg, Form sender)
             surrenderSys.ArrestPlayer_Internal(target)
         EndIf
 
-    ; -- Kidnap (forwarded to SeverActions_Kidnap) --
+    ; -- Kidnap (forwarded to SeverActions_Kidnap; captiveKey names the captive) --
     ElseIf actionId == "kidnapNPC"
         ; target = the abducting companion; strParam = the victim's name (resolved globally
         ; inside KidnapNPC); str2Param = the destination. KidnapNPC notifies if the toggle is off.
@@ -6416,46 +6422,49 @@ Event OnVerb_Arrest(String eventName, String strArg, Float numArg, Form sender)
         ; target = whoever unties them; strParam = captive name (optional -
         ; matched against active captives only, single captive needs no name).
         If kidnap
-            kidnap.ReleaseCaptive(target, strParam)
+            kidnap.ReleaseCaptive(target, captiveKey)
         EndIf
 
     ElseIf actionId == "moveCaptive"
         ; target = escorting companion; strParam = captive name (optional);
         ; str2Param = the new hold destination.
         If kidnap
-            kidnap.MoveCaptive(target, strParam, str2Param)
+            kidnap.MoveCaptive(target, captiveKey, str2Param)
         EndIf
 
     ElseIf actionId == "moveCaptiveHere"
         ; target = the row's kidnapper (hint only - the entry's CURRENT
         ; kidnapper is authoritative inside); strParam = captive name.
         If kidnap
-            kidnap.MoveCaptiveHere(target, strParam)
+            kidnap.MoveCaptiveHere(target, captiveKey)
         EndIf
 
     ElseIf actionId == "demandRansom"
         ; target = the companion sending the demand; strParam = captive name
         ; (optional); intParam = gold demanded (0 = ask a fair price).
         If kidnap
-            kidnap.DemandRansom(target, strParam, intParam)
+            kidnap.DemandRansom(target, captiveKey, intParam)
         EndIf
 
     ElseIf actionId == "untieCaptive"
         If kidnap
-            kidnap.UntieCaptive(target, strParam)
+            kidnap.UntieCaptive(target, captiveKey)
         EndIf
 
     ElseIf actionId == "interrogateCaptive"
         ; target = the interrogator; strParam = captive name (optional).
         If kidnap
-            kidnap.InterrogateCaptive(target, strParam)
+            kidnap.InterrogateCaptive(target, captiveKey)
         EndIf
 
     ElseIf actionId == "restrainNPC"
-        ; RestrainNPC takes the victim by NAME (not an Actor) - target2Name is
-        ; the resolved display name from the frontend's actor picker.
+        ; target2 = the person picked; target2Name when only a name came.
         If kidnap
-            kidnap.RestrainNPC(target, target2Name)
+            If target2
+                kidnap.RestrainNPC(target, "#" + target2.GetFormID())
+            Else
+                kidnap.RestrainNPC(target, target2Name)
+            EndIf
         EndIf
 
     ; -- Off-screen jailing (sent by SeverActions_CompanionLife) --
@@ -6512,7 +6521,7 @@ Event OnHotkey_Arrest(String eventName, String strArg, Float numArg, Form sender
             Int phase = SeverActionsNativeExt.Native_Kidnap_GetPhase(target)
             If phase == 3
                 String capName = target.GetDisplayName()
-                kidnap.ReleaseCaptive(player, capName)
+                kidnap.ReleaseCaptive(player, "#" + target.GetFormID())
                 ; ReleaseCaptive clears the entry on success; re-read before
                 ; narrating a freeing that a refusal may have blocked.
                 If SeverActionsNativeExt.Native_Kidnap_GetPhase(target) == 0

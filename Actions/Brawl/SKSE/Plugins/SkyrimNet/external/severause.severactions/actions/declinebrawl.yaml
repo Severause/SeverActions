@@ -1,6 +1,11 @@
 customCategory: brawl
 name: DeclineBrawl
 description: "Use when a fist-fight challenge is waiting on the speaker's answer and they refuse in this line. The challenge is dropped and the challenger stops tailing them. Brushing off an idle 'fight me?' with no challenge waiting needs no action."
+version: 2
+label: refuse the fist-fight
+summary: "Turn down a fist-fight challenge that is waiting on the speaker's answer."
+category: combat
+risk: normal
 questEditorId: SeverActions
 scriptName: SeverActions_Brawl
 executionFunctionName: DeclineBrawl_Execute
@@ -10,6 +15,8 @@ parameterMapping:
     description: the actor refusing the challenge
   - type: dynamic
     name: challenger
+    slot: challenger
+    kind: actor
     # optional is load-bearing — see acceptbrawl.yaml: omission used to
     # abort execution before Papyrus ever ran.
     optional: true

@@ -1,6 +1,11 @@
 customCategory: camp
 name: UpgradeBase
 description: "Use when {{ player.name }} and the speaker decide, in this line, to build the company's base out one tier now: bivouac to encampment (sleeps four) or encampment to command camp (sleeps six). Works only with {{ player.name }} at the base, and costs firewood, leather and iron from the stash chest or {{ player.name }}'s pack (free for a tier built before). Not for talk of expanding it someday."
+version: 2
+label: expand the base
+summary: "Build the company's base out one tier now, using materials on hand."
+category: world
+risk: medium
 questEditorId: SeversHearth
 scriptName: SeversHearth_Camp
 executionFunctionName: UpgradeBase

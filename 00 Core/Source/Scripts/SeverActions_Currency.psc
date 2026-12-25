@@ -51,6 +51,9 @@ Function Maintenance()
     RegisterForModEvent("SeverActions_CollectPaymentChoice", "OnCollectPaymentChoice")
     ; Currency, trade, crafting and debt verbs (M-V); the enterprises verbs run natively.
     RegisterForModEvent("SeverActions_Verb_Economy", "OnVerb_Economy")
+    RegisterForModEvent("SeverActions_MealVisit", "OnMealVisit")
+    RegisterForModEvent("SeverActions_AgreementGoldCue", "OnAgreementGoldCue")
+    RegisterForModEvent("SeverActions_AgreementJoin", "OnAgreementJoin")
 EndFunction
 
 Function OnGameLoaded()
@@ -136,6 +139,18 @@ Function PlayThreatenAnimation(Actor akActor)
     endif
 EndFunction
 
+Event OnAgreementGoldCue(String eventName, String strArg, Float numArg, Form sender)
+    PlayGoldSound(sender as Actor)
+EndEvent
+
+Event OnAgreementJoin(String eventName, String strArg, Float numArg, Form sender)
+    {The hire window's Travel with me choice: the companion card, with its one-time fee.}
+    Actor speaker = sender as Actor
+    If speaker && numArg >= 1.0
+        AcceptAgreement(speaker, "accept", "companion", "here", "none", "0", (numArg as Int) as String, "0", "0")
+    EndIf
+EndEvent
+
 Function PlayGoldSound(Actor akActor)
     if akActor && UseGoldSound && GoldSound
         GoldSound.Play(akActor)
@@ -157,7 +172,8 @@ Function _LogToLedger(Actor akSender, Actor akReceiver, Int aiAmount, String asS
 EndFunction
 
 ; Moves up to aiAmount of akFrom's gold to akTo and returns what moved. With abAllowConjure and
-; allowConjuredGold on, it mints the whole sum for akTo WITHOUT debiting akFrom.
+; allowConjuredGold on, it mints the whole sum for akTo WITHOUT debiting akFrom, unless akFrom is
+; the player, who always pays real coin.
 Int Function TransferGold(Actor akFrom, Actor akTo, Int aiAmount, Bool abAllowConjure = False)
     if !akFrom || !akTo || aiAmount <= 0 || !Gold001
         return 0
@@ -169,7 +185,7 @@ Int Function TransferGold(Actor akFrom, Actor akTo, Int aiAmount, Bool abAllowCo
     Int available = akFrom.GetItemCount(Gold001)
     Int moved = aiAmount
     
-    if abAllowConjure && SeverActionsNativeExt2.Settings_GetBool("allowConjuredGold")
+    if abAllowConjure && akFrom != Game.GetPlayer() && SeverActionsNativeExt2.Settings_GetBool("allowConjuredGold")
         akTo.AddItem(Gold001, moved, False)
         PlayGoldSound(akTo)
         return moved
@@ -203,7 +219,7 @@ Bool Function GiveGold_IsEligible(Actor akGiver, Actor akRecipient, Int aiAmount
         return False
     endif
     
-    if SeverActionsNativeExt2.Settings_GetBool("allowConjuredGold")
+    if akGiver != Game.GetPlayer() && SeverActionsNativeExt2.Settings_GetBool("allowConjuredGold")
         return True
     endif
     
@@ -260,7 +276,7 @@ Function RepayDebt_Execute(Actor akDebtor, Actor akCreditor, Int aiAmount)
     Debug.Trace("[SeverActions_Currency] RepayDebt: " + akDebtor.GetDisplayName() + " paying " + aiAmount + " of " + owed + " gold owed to " + akCreditor.GetDisplayName())
 
     PlayGiveAnimation(akDebtor)
-    ; Conjure allowed, as for GiveGold (with allowConjuredGold on, the sum is minted; see TransferGold).
+    ; Conjure allowed for an NPC debtor, as for GiveGold; the player pays real coin (see TransferGold).
     Int moved = TransferGold(akDebtor, akCreditor, aiAmount, True)
 
     if moved > 0
@@ -299,6 +315,10 @@ Function CollectPayment_Execute(Actor akCollector, Actor akPayer, Int aiAmount)
     if !akCollector || !akPayer || !Gold001
         return
     endif
+
+    If akPayer == Game.GetPlayer() && SeverActionsNativeExt2.Agreement_Blocks(akCollector, "payment")
+        Return
+    EndIf
 
     ; Final Audit: the LLM uses CollectPayment for the tax collector's demand, so route it to
     ; the assessment. aiAmount is ignored: the sum (40% of the purse) was fixed when the case
@@ -546,7 +566,15 @@ Bool Function _WalkAndOffer(Actor akSeller, Actor akTo)
     If akSeller == Game.GetPlayer()
         Return True
     EndIf
-    If !SeverActions_WalkLib.WalkToReference(akSeller, akTo)
+    Bool shopSale = akTo == Game.GetPlayer() && SeverActionsNative.GetMerchantContainer(akSeller) != None
+    If shopSale
+        If !SeverActionsNativeExt2.Review_HandoffAllowed(akSeller)
+            SeverActions_WalkLib.WalkForSale(akSeller, akTo)
+            If !SeverActionsNativeExt2.Review_HandoffAllowed(akSeller)
+                Return False
+            EndIf
+        EndIf
+    ElseIf !SeverActions_WalkLib.WalkToReference(akSeller, akTo)
         Return False
     EndIf
     ; Skyrim.esm IdleForceDefaultState, by FormID rather than an ESP-filled property (FID-FORM).
@@ -558,6 +586,11 @@ Bool Function _WalkAndOffer(Actor akSeller, Actor akTo)
         EndIf
         akSeller.PlayIdle(IdleGive)
         Utility.Wait(2.0)
+    EndIf
+    ; The buyer may have moved during the animation. Keep the normal refund path.
+    If shopSale && !SeverActionsNativeExt2.Review_HandoffAllowed(akSeller)
+        _EndOffer(akSeller)
+        Return False
     EndIf
     Return True
 EndFunction
@@ -583,16 +616,321 @@ Bool Function BuyItem_IsEligible(Actor akBuyer, Actor akSeller, String asItemNam
     Return _Transaction_IsEligible(akSeller, akBuyer, asItemName, aiQuantity, aiTotalGold)
 EndFunction
 
+Function BuyMeal_Execute(Actor akBuyer, Actor akSeller)
+    ; A request has no trusted item or price. Let Survival quote real stock from this seller.
+    If akBuyer && akSeller && akSeller != Game.GetPlayer() && akBuyer != Game.GetPlayer()
+        _BeginItemTransaction(akSeller, akBuyer, "", 1, 0, 0, 3)
+    EndIf
+EndFunction
+
+Event OnMealVisit(String eventName, String strArg, Float numArg, Form sender)
+    ; Separate event stack so walking and dialogue never block another follower's needs tick.
+    Int ticket = strArg as Int
+    Utility.Wait(0.5) ; Start in game time after the Wait menu has closed.
+    Form[] order = SeverActionsNativeExt2.Survival_VisitForms(ticket)
+    If !order || order.Length != 3 || order[0] != sender
+        Return
+    EndIf
+    Actor buyer = order[0] as Actor
+    Actor seller = order[1] as Actor
+    Form food = order[2]
+    If !SeverActions_WalkLib.Approach(buyer, seller, 25.0, 101, True)
+        SeverActionsNativeExt2.Survival_EndMeal(ticket, "approach failed or occupied")
+        Return
+    EndIf
+    ; One exit for every held walk, including a refused quote, reload or failed payment.
+    _DiscussMeal(ticket, buyer, seller, food)
+    SeverActions_WalkLib.ReleaseApproach(buyer, seller)
+    SeverActionsNativeExt2.Survival_EndMeal(ticket, "conversation ended")
+EndEvent
+
+Function _DiscussMeal(Int ticket, Actor buyer, Actor seller, Form food)
+    Int price = SeverActionsNativeExt2.Survival_BeginMeal(ticket)
+    If price <= 0
+        Return
+    EndIf
+    buyer.SetLookAt(seller)
+    String dish = food.GetName()
+    ; The topic appears verbatim after "speak about" in SkyrimNet and in event history.
+    String buyerName = buyer.GetDisplayName()
+    String sellerName = seller.GetDisplayName()
+    String mealTopic = SeverActionsNativeExt2.Survival_MealText("order", dish, buyerName, sellerName, price)
+    String json = SeverActionsNativeExt2.Native_BuildGMDialogueEventJson(buyerName, sellerName, mealTopic, "")
+    SkyrimNetApi.RegisterEvent("gamemaster_dialogue", json, buyer, seller)
+    Int status = 0
+    While status >= 0
+        Utility.Wait(1.5)
+        If SeverActionsNativeExt2.Travel_GetPhaseByActor(buyer) == 1
+            SeverActionsNativeExt2.Survival_EndMeal(ticket, "journey started")
+            status = -1
+        Else
+            status = SeverActionsNativeExt2.Survival_PollMeal(ticket)
+        EndIf
+        If status == 1
+            ; Same execution path as BuyItem_Execute with the visit ticket bound to this stack.
+            _BeginItemTransaction(seller, buyer, dish, 1, price, ticket)
+            status = -1
+        ElseIf status == 3
+            ; A short drift is recoverable. Keep the linked merchant, and never teleport.
+            buyer.EvaluatePackage()
+            buyer.SetLookAt(seller)
+        ElseIf status == 2
+            mealTopic = SeverActionsNativeExt2.Survival_MealText("reply", dish, buyerName, sellerName, price)
+            json = SeverActionsNativeExt2.Native_BuildGMDialogueEventJson(sellerName, buyerName, mealTopic, "")
+            SkyrimNetApi.RegisterEvent("gamemaster_dialogue", json, seller, buyer)
+        EndIf
+    EndWhile
+    buyer.ClearLookAt()
+EndFunction
+
 Function BuyItem_Execute(Actor akBuyer, Actor akSeller, String asItemName, Int aiQuantity, Int aiTotalGold)
-    _BeginItemTransaction(akSeller, akBuyer, asItemName, aiQuantity, aiTotalGold)
+    If akBuyer == Game.GetPlayer() && !SeverActionsNativeExt2.Review_ClaimSale(akSeller)
+        Return
+    EndIf
+    _BeginItemTransaction(akSeller, akBuyer, asItemName, aiQuantity, aiTotalGold, 0, 1)
 EndFunction
 
 Bool Function SellItem_IsEligible(Actor akSeller, Actor akBuyer, String asItemName, Int aiQuantity, Int aiTotalGold)
     Return _Transaction_IsEligible(akSeller, akBuyer, asItemName, aiQuantity, aiTotalGold)
 EndFunction
 
+Function SettleAgreement(Actor akNPC)
+    ; The model supplies only the speaker. Native checks the paired player turn.
+    AcceptAgreement(akNPC, "settle", "none", "here", "none", "0", "0", "0", "0")
+EndFunction
+
+Function LedgerAssignment(Actor speaker, Int ticket) Global
+    SeverActions_Currency owner = (Game.GetFormFromFile(0x000D62, "SeverActions.esp") as Quest) as SeverActions_Currency
+    If owner && speaker && ticket > 0
+        owner.AcceptAgreement(speaker, "ledger", "none", "here", "none", "0", "0", "0", ticket as String)
+    EndIf
+EndFunction
+
+Function ReviewTransaction(Actor speaker, Int ticket) Global
+    SeverActions_Currency owner = (Game.GetFormFromFile(0x000D62, "SeverActions.esp") as Quest) as SeverActions_Currency
+    If !owner || !speaker || SeverActionsNativeExt.Native_SceneBound_IsBound(speaker)
+        Return
+    EndIf
+    String[] fields = SeverActionsNativeExt2.Review_Take(speaker, ticket)
+    If !fields || fields.Length != 10
+        Return
+    EndIf
+    If fields[0] == "sale"
+        owner._BeginItemTransaction(speaker, Game.GetPlayer(), fields[3], fields[7] as Int, fields[4] as Int, 0, 2)
+    ElseIf fields[0] == "travel" || fields[0] == "hire" || fields[0] == "attendant" || fields[0] == "companion" || fields[0] == "escort"
+        ; Review_Take slot 3 carries the travel objective (sale item for Currency).
+        owner.AcceptAgreement(speaker, "accept", fields[0], fields[1], fields[2], fields[6], fields[5], fields[4], fields[8], fields[9], fields[3])
+    ElseIf fields[0] == "settle"
+        ; This ticket can be consumed once. No model-supplied amounts.
+        owner.AcceptAgreement(speaker, "settle", "none", "here", "none", "0", "0", "0", fields[8])
+    ElseIf fields[0] == "return"
+        SeverActions_ModuleBase.CallBool("travel", "agreementReturn", speaker, None, fields[7] + "|" + fields[1])
+    ElseIf fields[0] == "stay"
+        Int handle = SeverActionsNativeExt2.Travel_JourneyGetInt(speaker, "handle", 0)
+        If handle > 0 && handle == (fields[7] as Int) && SeverActionsNativeExt2.Travel_GetPhaseByActor(speaker) == 2
+            SeverActionsNativeExt2.Travel_ArmWait(handle, Utility.GetCurrentGameTime() + 1.0, false, SeverActionsNativeExt2.Travel_GetPlaceLabelByActor(speaker))
+        EndIf
+    EndIf
+EndFunction
+
+Function AcceptAgreement(Actor akNPC, String mode, String service, String place, String job, String weekly, String upfront, String total, String reference, String payKind = "auto", String objective = "", String principal = "")
+    ; Keep principal separate. Native checks the player name for an escort
+    ; and binds the exact nearby principal for an attendant.
+    If !akNPC || akNPC == Game.GetPlayer()
+        Debug.Trace("[SeverActions] Agreement rejected: missing worker or self")
+        Return
+    EndIf
+    If akNPC.IsDead() || SeverActionsNativeExt.Native_SceneBound_IsBound(akNPC)
+        Debug.Trace("[SeverActions] Agreement rejected: unavailable worker " + akNPC.GetFormID())
+        SkyrimNetApi.RegisterShortLivedEvent("deal_" + akNPC.GetFormID(), "agreement_failed", "Worker unavailable. No agreement signed or payment made. Wait until available.", "", 30000, akNPC, Game.GetPlayer())
+        Return
+    EndIf
+    String[] deal = SeverActionsNativeExt2.Agreement_Prepare(akNPC, mode, service, place, job, weekly, upfront, total, reference, payKind, objective, principal)
+    Actor player = Game.GetPlayer()
+    String who = akNPC.GetDisplayName()
+    If !deal || deal.Length < 1
+        SkyrimNetApi.RegisterShortLivedEvent("deal_" + akNPC.GetFormID(), "agreement_rejected", who + ": agreement unavailable or already handled. No new payment or service.", "", 30000, akNPC, player)
+        Return
+    EndIf
+    If deal[0] == "unpaid" && deal.Length == 2
+        ShowSettlementFailure(akNPC, deal[1] as Int, who)
+        Return
+    EndIf
+    If deal[0] == "return" && deal.Length == 3
+        SeverActions_ModuleBase.CallBool("travel", "agreementReturn", akNPC, None, deal[2] + "|" + deal[1])
+        Return
+    EndIf
+    If deal[0] == "duplicate"
+        Return
+    EndIf
+    If deal[0] == "rejected" && deal.Length == 2
+        ; Native feedback feeds sever_pending_agreement and can be cleared
+        ; on success. A second timed event could outlive the signed deal.
+        Debug.Notification(who + ": " + deal[1])
+        Return
+    ElseIf deal[0] == "cancel"
+        SkyrimNetApi.RegisterShortLivedEvent("deal_" + akNPC.GetFormID(), "agreement_cancelled", who + ": offer withdrawn. No payment or service.", "", 30000, akNPC, player)
+        Return
+    EndIf
+    If deal[0] != "accept" || deal.Length < 6
+        Return
+    EndIf
+    Int token = deal[1] as Int
+    Int amount = deal[5] as Int
+    Actor principalActor = None
+    If deal.Length == 8
+        If deal[3] == "attendant"
+            principalActor = Game.GetFormEx(deal[6] as Int) as Actor
+        EndIf
+        If !SeverActions_ModuleBase.CallBool("followers", deal[3], akNPC, principalActor, deal[7], 0.0)
+            SeverActionsNativeExt2.Agreement_Finish(akNPC, token, False, "unavailable")
+            Debug.Notification(who + " cannot start that service. No gold taken.")
+            Return
+        EndIf
+    EndIf
+    ; Keep one stack and token for both UIs. Only an unavailable card can
+    ; open the fallback. Losing focus, Escape and timeout all decline.
+    String answer = SeverActionsNativeExt2.Magelight_AgreementPrompt(akNPC, token, True)
+    While answer == "pending"
+        Utility.WaitMenuMode(0.2)
+        answer = SeverActionsNativeExt2.Magelight_AgreementPrompt(akNPC, token, False)
+    EndWhile
+    If answer == "fallback"
+        If deal[3] != "settle"
+            If SeverActionsNativeExt2.Native_IsSkyMessageInstalled()
+                answer = SeverActions_SkyMessageLib.Show(who + "\n" + deal[2], "Sign & keep copy", "Sign", "Decline")
+            EndIf
+        ElseIf deal[4] != ""
+            If SeverActionsNativeExt2.Native_IsSkyMessageInstalled()
+                answer = SeverActions_SkyMessageLib.Show(who + "\n" + deal[2], "Pay", "Pay and return", "Later")
+            EndIf
+        Else
+            If SeverActionsNativeExt2.Native_IsSkyMessageInstalled()
+                answer = SeverActions_SkyMessageLib.Show(who + "\n" + deal[2], "Pay", "Later")
+            EndIf
+        EndIf
+        If answer == "fallback"
+            Debug.Notification("No agreement window available. No gold taken.")
+        EndIf
+        If deal[3] == "settle" && answer == "Pay"
+            answer = "Sign"
+        EndIf
+    EndIf
+    Bool busy = deal[3] == "travel" && SeverActions_ModuleBase.CallBool("travel", "agreementBusy", akNPC)
+    If busy && SeverActionsNativeExt2.Travel_GetPhaseByActor(akNPC) == 2
+        busy = !SeverActionsNativeExt2.Agreement_ReplaceWait(akNPC, SeverActionsNativeExt2.Travel_JourneyGetInt(akNPC, "handle", 0))
+    EndIf
+    Bool sendHome = answer == "Pay and return" && deal[3] == "settle" && deal.Length == 7 && deal[4] != ""
+    If (answer != "Sign & keep copy" && answer != "Sign" && !sendHome) || SeverActionsNativeExt.Native_SceneBound_IsBound(akNPC) || busy
+        String stopReason = "declined"
+        If busy || SeverActionsNativeExt.Native_SceneBound_IsBound(akNPC)
+            stopReason = "unavailable"
+        ElseIf answer == "fallback"
+            stopReason = "no-window"
+        EndIf
+        SeverActionsNativeExt2.Agreement_Finish(akNPC, token, False, stopReason)
+        If busy && (answer == "Sign" || answer == "Sign & keep copy" || sendHome)
+            Debug.Notification(who + " is busy with something else. No gold was taken.")
+        EndIf
+        If deal[3] != "settle"
+            SkyrimNetApi.RegisterShortLivedEvent("deal_" + akNPC.GetFormID(), "agreement_cancelled", who + ": agreement did not go ahead. No payment was made.", "", 30000, akNPC, player)
+        EndIf
+        Return
+    EndIf
+    If !SeverActionsNativeExt2.Agreement_Start(akNPC, token)
+        If deal[3] == "settle"
+            ShowSettlementFailure(akNPC, token, who)
+        Else
+            Debug.Notification("Agreement could not start. Check gold and eligibility.")
+        EndIf
+        SkyrimNetApi.RegisterShortLivedEvent("deal_" + akNPC.GetFormID(), "agreement_failed", who + ": the agreement failed. Do not assume payment or departure.", "", 30000, akNPC, player)
+        Return
+    EndIf
+    String outcome = who + " was hired. "
+    If deal[3] == "settle"
+        outcome = who + " received the final balance. Paid in full. "
+    ElseIf deal[3] == "travel"
+        Bool started = SeverActions_ModuleBase.CallBool("travel", "agreementTravel", akNPC, None, deal[4])
+        If !SeverActionsNativeExt2.Agreement_Finish(akNPC, token, started)
+            Debug.Notification("Agreement result could not be verified. Check gold before saving.")
+            Return
+        EndIf
+        If !started
+            SkyrimNetApi.RegisterEvent("agreement_failed", who + " could not set out. The advance was returned.", akNPC, player)
+            Return
+        EndIf
+        outcome = who + " set off. "
+    ElseIf deal.Length == 8
+        ; Recheck inside the provider after the modal. Never open a second
+        ; tag-along dialog. A failed start goes through native rollback.
+        Bool joined = SeverActions_ModuleBase.CallBool("followers", deal[3], akNPC, principalActor, deal[7], 1.0)
+        If !SeverActionsNativeExt2.Agreement_Finish(akNPC, token, joined)
+            Debug.Notification("Could not verify service payment. Check gold before saving.")
+            Return
+        EndIf
+        If !joined
+            Debug.Notification(who + " could not start. Your fee was returned.")
+            SkyrimNetApi.RegisterEvent("agreement_failed", who + " could not start the service. The fee was returned.", akNPC, player)
+            Return
+        EndIf
+        outcome = who + " started the agreed " + deal[3] + " service. "
+    EndIf
+    If amount > 0
+        ; The native transaction already moved and verified the gold. Only
+        ; play the configured currency cue after successful service startup.
+        ; Send only a cue, never a second transfer.
+        akNPC.SendModEvent("SeverActions_AgreementGoldCue")
+        String reason = deal[3] + " signing payment"
+        If deal[3] == "settle"
+            reason = "Final assignment payment"
+            Debug.Notification("Paid " + who + " " + amount + " gold. Assignment paid in full.")
+        Else
+            Debug.Notification("Paid " + who + " " + amount + " gold on signing.")
+        EndIf
+        SeverActionsNativeExt.Native_Ledger_RecordEvent(amount, True, "collect_payment", akNPC, "", reason, 0)
+    EndIf
+    If answer == "Sign & keep copy"
+        If !SeverActionsNativeExt2.Agreement_Copy(akNPC, token)
+            Debug.Notification("Agreement started. Paper copy unavailable.")
+        EndIf
+    EndIf
+    If deal[3] == "settle"
+        SkyrimNetApi.RegisterEvent("agreement_started", who + " received the final " + amount + " gold from " + player.GetDisplayName() + ". Assignment paid in full. Nothing remains due.", akNPC, player)
+    Else
+        SkyrimNetApi.RegisterEvent("agreement_started", outcome + "Received " + amount + " gold from " + player.GetDisplayName() + ". Confirmed terms: " + deal[2], akNPC, player)
+    EndIf
+    If sendHome
+        SeverActions_ModuleBase.CallBool("travel", "agreementReturn", akNPC, None, deal[6] + "|" + deal[4])
+    EndIf
+EndFunction
+
+Function ShowSettlementFailure(Actor akNPC, Int token, String who)
+    String reason = SeverActionsNativeExt2.Agreement_Failure(akNPC, token)
+    If reason != ""
+        ; A failure notice cannot authorize a second payment. The ledger
+        ; creates a fresh confirmation after the player fixes the problem.
+        String answer = SeverActionsNativeExt2.Magelight_AgreementPrompt(akNPC, -token, True)
+        While answer == "pending"
+            Utility.WaitMenuMode(0.2)
+            answer = SeverActionsNativeExt2.Magelight_AgreementPrompt(akNPC, -token, False)
+        EndWhile
+        If answer == "fallback"
+            If SeverActionsNativeExt2.Native_IsSkyMessageInstalled()
+                SeverActions_SkyMessageLib.Show(who + "\n" + reason, "Close")
+            Else
+                Debug.Notification(reason)
+            EndIf
+        EndIf
+    Else
+        Debug.Notification("Signature expired or already handled. Check Assignments before retrying.")
+    EndIf
+EndFunction
+
 Function SellItem_Execute(Actor akSeller, Actor akBuyer, String asItemName, Int aiQuantity, Int aiTotalGold)
-    _BeginItemTransaction(akSeller, akBuyer, asItemName, aiQuantity, aiTotalGold)
+    If akBuyer == Game.GetPlayer() && !SeverActionsNativeExt2.Review_ClaimSale(akSeller)
+        Return
+    EndIf
+    _BeginItemTransaction(akSeller, akBuyer, asItemName, aiQuantity, aiTotalGold, 0, 2)
 EndFunction
 
 ; =============================================================================
@@ -618,7 +956,23 @@ Function _ClearTradeSlot()
     PendingTradePlan = ""
 EndFunction
 
-Function _BeginItemTransaction(Actor akSeller, Actor akBuyer, String asItemName, Int aiQuantity, Int aiTotalGold)
+Function _BeginItemTransaction(Actor akSeller, Actor akBuyer, String asItemName, Int aiQuantity, Int aiTotalGold, Int mealTicket = 0, Int origin = 0)
+    ; Resolve the reserved shop order before generic NPC trades, which use personal packs.
+    If mealTicket != 0 || (akBuyer && akSeller && akBuyer != Game.GetPlayer() && akSeller != Game.GetPlayer())
+        Int meal = SeverActionsNativeExt2.Survival_MealTrade(akBuyer, akSeller, asItemName, aiQuantity, aiTotalGold, mealTicket, origin)
+        If meal == 3
+            SkyrimNetApi.RegisterEvent("item_purchase_failed", akBuyer.GetDisplayName() + " could not arrange a meal with " + akSeller.GetDisplayName() + ". No purchase was made.", akSeller, akBuyer)
+        ElseIf meal == 2
+            If UseGiveAnimation && IdleGive
+                akSeller.PlayIdle(IdleGive)
+            EndIf
+            String purchase = SeverActionsNativeExt2.Survival_MealText("bought", asItemName, akBuyer.GetDisplayName(), akSeller.GetDisplayName(), aiTotalGold)
+            SkyrimNetApi.RegisterEvent("item_purchased", purchase, akSeller, akBuyer)
+        EndIf
+        If origin == 3 || mealTicket != 0 || meal != 0
+            Return
+        EndIf
+    EndIf
     ; The LLM sometimes names the speaker as both parties: fail with a correction it can act
     ; on, not the generic failure event.
     If akSeller && akBuyer && akSeller == akBuyer
@@ -642,10 +996,16 @@ Function _BeginItemTransaction(Actor akSeller, Actor akBuyer, String asItemName,
     ; The buyer's gold and every entry's stock are checked before the card: a failure names
     ; what is missing, so the model can retry instead of the player refusing a dead offer.
     If !_TradeEligibleOrReport(akSeller, akBuyer, asItemName, aiQuantity, aiTotalGold)
+        If akBuyer == player
+            SeverActionsNativeExt2.Review_ReleaseSale(akSeller)   ; a corrected retry must not be dropped
+        EndIf
         Return
     EndIf
     String plan = _PlanTrade(akSeller, akBuyer, asItemName, aiQuantity, aiTotalGold)
     If plan == ""
+        If akBuyer == player
+            SeverActionsNativeExt2.Review_ReleaseSale(akSeller)
+        EndIf
         Return
     EndIf
 

@@ -1,6 +1,11 @@
 customCategory: outfit
 name: SetSituationOutfit
 description: "Use when {{ player.name }} tells the speaker to always wear one of their saved outfits in a situation, or the speaker settles on that rule, in this line. From then on they change into it by themselves whenever that situation begins. A situation with no outfit of its own may borrow a related one; what applies is listed with their outfits. Their saved outfits: {{ sever_outfit_presets(npc.UUID) }}. Not for changing clothes this moment (ApplyOutfitPreset) or a passing remark about what suits the weather."
+version: 2
+label: set an outfit rule
+summary: "From now on, wear a saved outfit automatically in one situation."
+category: items
+risk: normal
 questEditorId: SeverActions
 scriptName: SeverActions_Outfit
 executionFunctionName: SetSituationPreset_Execute
@@ -10,9 +15,23 @@ parameterMapping:
     description: the actor laying down a standing wardrobe rule
   - type: dynamic
     name: situation
+    slot: situation
+    kind: choice
+    choices:
+      town: "In a town or city."
+      adventure: "Out on the road or in the wilds."
+      home: "At home."
+      sleep: "In bed or asleep."
+      combat: "In a fight."
+      rain: "In the rain."
+      snow: "In the snow."
     description: "when the rule applies: one of town, adventure, home, sleep, combat, rain, snow (nothing else is recognised)"
   - type: dynamic
     name: presetName
+    slot: outfit
+    kind: choice
+    choicesFrom: 'sever_pick_outfits(npc.UUID)'
+    open: true
     description: "the saved outfit to wear then, spelled exactly as one of the saved outfit names in the description"
 enabled: true
 eventString: "{{ actor.name }} now wears their {{ presetName }} outfit whenever {{ situation }} comes"

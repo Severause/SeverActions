@@ -48,10 +48,13 @@
 {% set grouped_items = group_by(items, "type") %}
 {% for type_name, type_items in grouped_items %}
 ### {{ type_name | capitalize }}
+{% if type_name == "container" %}
+Use the exact name and full containerRefID for actions. Keep the same ID after searching. Never speak IDs. If the intended container is unclear, ask which one.
+{% endif %}
 {% for ref in type_items %}
 {% set stack = 1 %}
 {% if ref.type == "item" %}{% set stack = count(item_names, ref.name) %}{% endif %}
-- {{ ref.name }}{% if stack > 1 %} x{{ stack }}{% endif %} ({{ ref.position.meters }}m){% if ref.type == "container" and ref.locked %} [locked]{% endif %}{% if ref.type == "furniture" and contains(furniture_taken, "~" + to_string(ref.formID) + ",") %} [in use by you]{% endif %}
+- {{ ref.name }}{% if stack > 1 %} x{{ stack }}{% endif %} ({{ ref.position.meters }}m){% if ref.type == "container" %} [containerRefID: {{ ref.formID }}]{% endif %}{% if ref.type == "container" and ref.locked %} [locked]{% endif %}{% if ref.type == "furniture" and contains(furniture_taken, "~" + to_string(ref.formID) + ",") %} [in use by you]{% endif %}
 {% endfor %}
 {% endfor %}
 {% endif %}

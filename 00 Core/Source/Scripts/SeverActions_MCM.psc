@@ -1417,6 +1417,9 @@ String Function ComputedValue(String asRowId, String asSource, Int aiEntry)
 
     ; --- hotkeys ---
     ElseIf asRowId == "wheelStatus"
+        If !SeverActionsNative.Magelight_IsAvailable()
+            Return SeverActionsNativeExt2.Native_L10n("hud.magelightNeeded")
+        EndIf
         Return SeverActionsNativeExt2.Native_L10n("hud.uiNotInstalled")
 
     ; --- economy ---

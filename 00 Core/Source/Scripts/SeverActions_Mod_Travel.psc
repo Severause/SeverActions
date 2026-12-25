@@ -63,14 +63,26 @@ Bool Function ServiceBool(String asSvc, Form akA, Form akB, String asArg, Float 
      A module without travel cancels or begins a journey through SeverActions_TravelCore
      statically. The retired "cancelTravel" name is deliberately not reused: an old caller of
      it gets the base default, as does any name without its own branch.}
-    If asSvc != "loadRecovery" && asSvc != "cancelJourney" && asSvc != "cancelAllJourneys"
+    If asSvc != "loadRecovery" && asSvc != "cancelJourney" && asSvc != "cancelAllJourneys" && asSvc != "agreementTravel" && asSvc != "agreementBusy" && asSvc != "agreementReturn"
         Return Parent.ServiceBool(asSvc, akA, akB, asArg, afArg)
     EndIf
     SeverActions_Travel travel = GetOwningQuest() as SeverActions_Travel
     If !travel
         Return False
     EndIf
-    If asSvc == "loadRecovery"
+    If asSvc == "agreementBusy"
+        Return travel.IsNPCTraveling(akA as Actor)
+    ElseIf asSvc == "agreementTravel"
+        Return travel.StartAgreementTrip(akA as Actor, asArg)
+    ElseIf asSvc == "agreementReturn"
+        ; Keep the full integer journey handle, including values too large for a float.
+        Int split = StringUtil.Find(asArg, "|")
+        If split <= 0
+            Return False
+        EndIf
+        travel.ReturnFromAssignment(akA as Actor, StringUtil.Substring(asArg, split + 1), StringUtil.Substring(asArg, 0, split) as Int)
+        Return True
+    ElseIf asSvc == "loadRecovery"
         travel.OnGameLoaded()
         Return True
     ElseIf asSvc == "cancelJourney"

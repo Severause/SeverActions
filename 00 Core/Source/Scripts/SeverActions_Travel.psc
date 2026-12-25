@@ -526,6 +526,29 @@ EndFunction
 ; MAIN API
 ; =============================================================================
 
+Function ReturnFromAssignment(Actor speaker, String home, Int handle)
+    If !speaker || home == "" || SeverActionsNativeExt.Native_SceneBound_IsBound(speaker)
+        Return
+    EndIf
+    If IsNPCTraveling(speaker) && (SeverActionsNativeExt2.Travel_GetPhaseByActor(speaker) != 2 || SeverActionsNativeExt2.Travel_JourneyGetInt(speaker, "handle", 0) != handle)
+        Return
+    EndIf
+    ; Resolve before replacing a wait. Failure never rolls back a completed payment.
+    If DoTravelToPlace(speaker, home, 1.0, false, 0, false)
+        SkyrimNetApi.RegisterEvent("agreement_started", speaker.GetDisplayName() + " started the agreed return to " + home + ". No additional fee.", speaker, Game.GetPlayer())
+    Else
+        Debug.Notification("Could not start the return to " + home + ". Payment unchanged.")
+    EndIf
+EndFunction
+
+Bool Function StartAgreementTrip(Actor akNPC, String placeName)
+    If !DoTravelToPlace(akNPC, placeName, 24.0, true, 0, false)
+        Return False
+    EndIf
+    SkyrimNetApi.SetActionCooldown("TravelToPlace", TravelActionCooldownSeconds)
+    Return True
+EndFunction
+
 Bool Function TravelToPlace(Actor akNPC, String placeName, Float waitHours = 0.0, Bool stopFollowing = true, Int speed = 0, Bool waitForPlayer = true)
     {TravelToPlaceWith with nobody sent along: the Actions page's travel verb and an older
      YAML's executionFunctionName.}
@@ -546,6 +569,9 @@ Bool Function TravelToPlaceWith(Actor akNPC, String placeName, Float waitHours =
     ; action; this catches a stale emit. No-op without the NSFW add-on.
     If SeverActionsNativeExt.Native_SceneBound_IsBound(akNPC)
         DebugMsg("TravelToPlace: suppressed - " + akNPC.GetDisplayName() + " is mid-encounter setup")
+        Return false
+    EndIf
+    If SeverActionsNativeExt2.Agreement_Blocks(akNPC, "travel")
         Return false
     EndIf
     ; Anti-spam backstop: the LLM fires this when a place is merely mentioned, so any

@@ -1,6 +1,11 @@
 customCategory: camp
 name: GoToCamp
 description: "Use when {{ player.name }} sends the speaker back to tonight's camp ahead of them ('go back to camp', 'wait for me at the fire'), or the speaker says they are heading there now on their own. The speaker leaves {{ player.name }}, goes to the camp and stays there until told to follow again. Not for going back together: when {{ player.name }} says 'let's head back to camp', the speaker simply comes along. Not for plans for later; the company's base is GoToBase."
+version: 2
+label: go to camp
+summary: "Leave the player and go back to tonight's camp to wait there."
+category: movement
+risk: medium
 questEditorId: SeversHearth
 scriptName: SeversHearth_Camp
 executionFunctionName: GoToCamp
@@ -10,6 +15,12 @@ parameterMapping:
     description: The NPC who will travel to the camp.
   - type: dynamic
     name: speed
+    slot: pace
+    kind: choice
+    choices:
+      "0": { display: "walk", criterion: "Walking, unhurried." }
+      "1": { display: "jog", criterion: "Jogging, the normal pace." }
+      "2": { display: "run", criterion: "Running: urgent, or told to hurry." }
     description: "how fast they go: 0 walk (unhurried), 1 jog (normal), 2 run (urgent or told to hurry)"
     optional: true
     default: 1

@@ -49,7 +49,9 @@ Int Property OverlayRetryCount = 0 Auto Hidden
 ; SeverBrawl_LastWinner       - Form (winner of this actor's last brawl)
 ; SeverBrawl_LastLoser        - Form (loser of this actor's last brawl)
 ; SeverBrawl_LastEndReason    - Int (1=Bleedout, 2=Forfeit, 3=WalkedAway, 4=Broken, 5=Abort, 6=ForfeitSheathed - player dropped their fists,
-;                               7=CalledOff - a cheat or an outside hit broke a brawl between the player and a companion, or two companions)
+;                               7=CalledOff - a cheat or an outside hit broke a brawl between the player and a companion, or two companions,
+;                               8=EquipmentConflict - NPC gear conflict, no winner,
+;                               9=PlayerEquipmentForfeit - player repeatedly re-equipped prohibited gear)
 ; SeverBrawl_LastEndTime      - Float (Utility.GetCurrentGameTime() of end)
 ; SeverBrawl_Active / _Opponent (live mirror), _WasTeammate / _WasNFF / _NFFSparFac (strip markers).
 ; SeverDuel_WasVanillaSeat    - Int (a duel took them out of the vanilla follower alias; re-seated after)
@@ -94,17 +96,16 @@ Event OnInit()
 EndEvent
 
 Event OnBrawlHandsClean(String eventName, String strArg, Float numArg, Form sender)
-    {A brawler had a spell equipped mid-fight. Native routes spell equips here: a SpellItem is not a
-     TESBoundObject, so UnequipObject cannot touch it, while Papyrus UnequipSpell works on NPCs and
-     the player.}
+    {Late cleanup from an earlier fight must never strip the restored loadout.}
     Actor a = sender as Actor
-    If !a
+    Int fight = strArg as Int
+    If !a || fight <= 0 || SeverActionsNativeExt2.Brawl_Session(a) != fight
         Return
     EndIf
     Int hand = 0
     While hand < 2
         Spell sp = a.GetEquippedSpell(hand)
-        If sp
+        If sp && SeverActionsNativeExt2.Brawl_Session(a) == fight
             a.UnequipSpell(sp, hand)
             Debug.Trace("[SeverBrawl] HandsClean: unequipped " + sp.GetName() + " from " + a.GetDisplayName() + " (hand " + hand + ")")
         EndIf
@@ -117,14 +118,15 @@ Event OnBrawlRekick(String eventName, String strArg, Float numArg, Form sender)
      StartCombat (an NFF brawler's alias teardown is async and can swallow the first one). Opponent
      rides strArg as signed decimal for GetFormEx, never the float numArg.}
     Actor a = sender as Actor
-    Actor b = Game.GetFormEx(strArg as Int) as Actor
-    If a && b && !a.IsDead() && !b.IsDead()
+    Actor b = Game.GetFormEx(SeverActions_ModuleBase.VerbField(strArg, 0) as Int) as Actor
+    Int fight = SeverActions_ModuleBase.VerbField(strArg, 1) as Int
+    If a && b && !a.IsDead() && !b.IsDead() && fight > 0 && SeverActionsNativeExt2.Brawl_Session(a) == fight && SeverActionsNativeExt.Brawl_GetOpponent(a) == b
         Debug.Trace("[SeverBrawl] Rekick: re-issuing StartCombat " + a.GetDisplayName() + " <-> " + b.GetDisplayName())
         ; The engine refuses Actor.StartCombat called on the player.
         If a != Game.GetPlayer()
             a.StartCombat(b)
         EndIf
-        If b != Game.GetPlayer()
+        If b != Game.GetPlayer() && SeverActionsNativeExt2.Brawl_Session(b) == fight
             b.StartCombat(a)
         EndIf
     EndIf
@@ -550,6 +552,10 @@ Function AcceptBrawl_Execute(Actor akAccepter, Actor akChallenger = None)
         Return
     EndIf
 
+    Int fight = SeverActionsNativeExt2.Brawl_Session(challenger)
+    If fight <= 0 || SeverActionsNativeExt.Brawl_GetOpponent(challenger) != akAccepter
+        Return
+    EndIf
     ; Before StartCombat, so other followers never see a teammate under attack. Restored in OnBrawlEnded.
     StripTeammateForBrawl(challenger)
     StripTeammateForBrawl(akAccepter)
@@ -563,21 +569,29 @@ Function AcceptBrawl_Execute(Actor akAccepter, Actor akChallenger = None)
 
     ; Let the native hand unequip + sheath settle, or StartCombat can draw into a half-equipped pose.
     Utility.Wait(0.15)
+    If SeverActionsNativeExt2.Brawl_Session(challenger) != fight
+        _RestoreAbandonedAccept(challenger, akAccepter)
+        Return
+    EndIf
 
     ; Belt for brawl start: some base loadouts re-attach a spell at combat start. Both fighters, both
     ; hands; OnBrawlHandsClean covers mid-fight re-equips.
     Int hand = 0
     While hand < 2
         Spell rhSpell = challenger.GetEquippedSpell(hand)
-        If rhSpell
+        If rhSpell && SeverActionsNativeExt2.Brawl_Session(challenger) == fight
             challenger.UnequipSpell(rhSpell, hand)
         EndIf
         Spell lhSpell = akAccepter.GetEquippedSpell(hand)
-        If lhSpell
+        If lhSpell && SeverActionsNativeExt2.Brawl_Session(akAccepter) == fight
             akAccepter.UnequipSpell(lhSpell, hand)
         EndIf
         hand += 1
     EndWhile
+    If SeverActionsNativeExt2.Brawl_Session(challenger) != fight
+        _RestoreAbandonedAccept(challenger, akAccepter)
+        Return
+    EndIf
     challenger.EvaluatePackage()
     akAccepter.EvaluatePackage()
 
@@ -589,6 +603,10 @@ Function AcceptBrawl_Execute(Actor akAccepter, Actor akChallenger = None)
     EndIf
     If akAccepter != player
         Utility.Wait(0.1)
+        If SeverActionsNativeExt2.Brawl_Session(akAccepter) != fight
+            _RestoreAbandonedAccept(challenger, akAccepter)
+            Return
+        EndIf
         akAccepter.StartCombat(challenger)
     EndIf
 
@@ -653,6 +671,17 @@ EndFunction
 ; one (Brawl_Strip*) and its StorageUtil copy: per-actor SeverBrawl_WasTeammate / _WasNFF / _NFFSparFac,
 ; the quest list SeverBrawl_StrippedTeammates for the load path and SeverBrawl_PendingRerecruit for the
 ; re-seat queue.
+
+Function _RestoreAbandonedAccept(Actor a, Actor b)
+    {The fight ended while the strips ran, so its end may have restored before them: give back again (idempotent).}
+    If a && !SeverActionsNativeExt.Brawl_IsActive(a)
+        RestoreTeammateAfterBrawl(a)
+    EndIf
+    If b && !SeverActionsNativeExt.Brawl_IsActive(b)
+        RestoreTeammateAfterBrawl(b)
+    EndIf
+    _ArmRerecruit()
+EndFunction
 
 Function StripTeammateForBrawl(Actor a)
     If !a || a == Game.GetPlayer()
@@ -1097,7 +1126,11 @@ Event OnBrawlStarted(String eventName, String strArg, Float numArg, Form sender)
     If !a
         Return
     EndIf
+    Int fight = SeverActions_ModuleBase.VerbField(strArg, 1) as Int
     Actor b = SeverActionsNativeExt.Brawl_GetOpponent(a)
+    If !b || fight <= 0 || SeverActionsNativeExt2.Brawl_Session(a) != fight
+        Return
+    EndIf
     StorageUtil.SetIntValue(a, "SeverBrawl_Active", 1)
     StorageUtil.SetFormValue(a, "SeverBrawl_Opponent", b)
     If b
@@ -1114,64 +1147,75 @@ Function ClearActiveMirror(Actor a)
     EndIf
 EndFunction
 
-Event OnBrawlEnded(String eventName, String strArg, Float numArg, Form sender)
-    {sender = the actor the brawl ended on, numArg = reason. Reason, winner and loser are read from
-     the Brawl_GetLast* natives, so no FormID travels through the event.}
-
-    Int reason = SeverActionsNativeExt.Brawl_GetLastReason()
-    Actor winner = SeverActionsNativeExt.Brawl_GetLastWinner()
-    Actor loser  = SeverActionsNativeExt.Brawl_GetLastLoser()
-
-    ; Restore teammates first, before anything below reads follower status. An abort names no winner
-    ; (a voided knockout names only its loser and is sent from the opponent), so the sender and its
-    ; SeverBrawl_Opponent mirror are restored too.
-    RestoreTeammateAfterBrawl(winner)
-    RestoreTeammateAfterBrawl(loser)
-    Actor senderActorEarly = sender as Actor
-    If senderActorEarly && senderActorEarly != winner && senderActorEarly != loser
-        RestoreTeammateAfterBrawl(senderActorEarly)
-        Actor senderOpp = StorageUtil.GetFormValue(senderActorEarly, "SeverBrawl_Opponent") as Actor
-        If senderOpp && senderOpp != winner && senderOpp != loser
-            RestoreTeammateAfterBrawl(senderOpp)
-        EndIf
+Function FinishFighter(Actor fighter, Actor winner, Actor loser, Int reason, Float endTime)
+    ; Leave an already-started rematch (including a duel) and its teammate strip alone.
+    If !fighter || SeverActionsNativeExt.Brawl_IsActive(fighter)
+        Return
     EndIf
+    RestoreTeammateAfterBrawl(fighter)
+    ClearActiveMirror(fighter)
+    If fighter == winner || fighter == loser || reason == 8
+        If winner
+            StorageUtil.SetFormValue(fighter, "SeverBrawl_LastWinner", winner)
+        Else
+            StorageUtil.UnsetFormValue(fighter, "SeverBrawl_LastWinner")
+        EndIf
+        If loser
+            StorageUtil.SetFormValue(fighter, "SeverBrawl_LastLoser", loser)
+        Else
+            StorageUtil.UnsetFormValue(fighter, "SeverBrawl_LastLoser")
+        EndIf
+        StorageUtil.SetIntValue(fighter, "SeverBrawl_LastEndReason", reason)
+        StorageUtil.SetFloatValue(fighter, "SeverBrawl_LastEndTime", endTime)
+        SeverActionsNativeExt.Cooldown_Set(fighter, BrawlCooldownDuration)
+    EndIf
+EndFunction
 
-    ; Re-recruits queued above wait for the external framework to settle.
+Event OnBrawlEnded(String eventName, String strArg, Float numArg, Form sender)
+    {Each callback carries its own A|B|winner|loser|session. Read signed IDs from the string.}
+    Int reason = numArg as Int
+    Int fight = SeverActions_ModuleBase.VerbField(strArg, 4) as Int
+    If fight <= 0
+        Debug.Trace("[SeverBrawl] Dropping end event without a fight ID")
+        Return
+    EndIf
+    Actor a = Game.GetFormEx(SeverActions_ModuleBase.VerbField(strArg, 0) as Int) as Actor
+    Actor b = Game.GetFormEx(SeverActions_ModuleBase.VerbField(strArg, 1) as Int) as Actor
+    Int winnerId = SeverActions_ModuleBase.VerbField(strArg, 2) as Int
+    Int loserId = SeverActions_ModuleBase.VerbField(strArg, 3) as Int
+    Actor winner = None
+    Actor loser = None
+    If winnerId != 0
+        winner = Game.GetFormEx(winnerId) as Actor
+    EndIf
+    If loserId != 0
+        loser = Game.GetFormEx(loserId) as Actor
+    EndIf
+    Debug.Trace("[SeverBrawl] OnBrawlEnded session=" + fight + " reason=" + reason + " winner=" + winner + " loser=" + loser)
+    Float endTime = Utility.GetCurrentGameTime()
+    FinishFighter(a, winner, loser, reason, endTime)
+    FinishFighter(b, winner, loser, reason, endTime)
     If _HasPendingRerecruit()
         ChronoArm(TrackOnlyRerecruitDelay)
     EndIf
 
-    ; Clear the active mirror. The brawl is already torn down (Brawl_GetOpponent returns None), and on
-    ; abort the opponent is reachable only through the sender's mirror: read it before clearing.
-    Actor senderActor = sender as Actor
-    Actor senderOppMirror = None
-    If senderActor
-        senderOppMirror = StorageUtil.GetFormValue(senderActor, "SeverBrawl_Opponent") as Actor
+    If reason == 8 && a && b
+        SkyrimNetApi.RegisterEvent("brawl_ended", \
+            a.GetDisplayName() + " and " + b.GetDisplayName() + " could not keep the brawl unarmed. No contest. Neither fighter conceded or won.", \
+            a, b)
+        Return
     EndIf
-    ClearActiveMirror(senderActor)
-    ClearActiveMirror(winner)
-    ClearActiveMirror(loser)
-    ClearActiveMirror(senderOppMirror)
-
-    Debug.Trace("[SeverBrawl] OnBrawlEnded reason=" + reason + " winner=" + winner + " loser=" + loser)
-
-    Float endTime = Utility.GetCurrentGameTime()
-    If winner
-        StorageUtil.SetFormValue(winner, "SeverBrawl_LastWinner", winner)
-        StorageUtil.SetFormValue(winner, "SeverBrawl_LastLoser", loser)
-        StorageUtil.SetIntValue(winner, "SeverBrawl_LastEndReason", reason)
-        StorageUtil.SetFloatValue(winner, "SeverBrawl_LastEndTime", endTime)
-        SeverActionsNativeExt.Cooldown_Set(winner, BrawlCooldownDuration)
+    If reason == 5 && !loser && a && b
+        SkyrimNetApi.RegisterEvent("brawl_ended", \
+            "the brawl between " + a.GetDisplayName() + " and " + b.GetDisplayName() + " was called off before anyone won", \
+            a, b)
+        Return
     EndIf
-    If loser
-        StorageUtil.SetFormValue(loser, "SeverBrawl_LastWinner", winner)
-        StorageUtil.SetFormValue(loser, "SeverBrawl_LastLoser", loser)
-        StorageUtil.SetIntValue(loser, "SeverBrawl_LastEndReason", reason)
-        StorageUtil.SetFloatValue(loser, "SeverBrawl_LastEndTime", endTime)
-        SeverActionsNativeExt.Cooldown_Set(loser, BrawlCooldownDuration)
-    EndIf
-
-    If winner && loser && reason == 6
+    If winner && loser && reason == 9
+        SkyrimNetApi.RegisterEvent("brawl_ended", \
+            loser.GetDisplayName() + " lost the brawl to " + winner.GetDisplayName() + " by repeatedly equipping prohibited gear", \
+            winner, loser)
+    ElseIf winner && loser && reason == 6
         ; Say how they gave up, so the NPC can react to the gesture.
         SkyrimNetApi.RegisterEvent("brawl_ended", \
             loser.GetDisplayName() + " lowered their fists and sheathed mid-brawl, conceding to " + winner.GetDisplayName() + " without a word", \
@@ -1209,11 +1253,13 @@ Event OnBrawlEnded(String eventName, String strArg, Float numArg, Form sender)
 
     ; Direct narration so someone reacts now instead of at the next dialogue. Clean outcomes only;
     ; reason 4 goes to ForceAttack below.
-    If winner && loser && (reason == 1 || reason == 2 || reason == 6)
+    If winner && loser && (reason == 1 || reason == 2 || reason == 6 || reason == 9)
         String narration = ""
         If reason == 1
             ; Stage directions only; the LLM speaks the line.
             narration = "*" + loser.GetDisplayName() + " drops to one knee, spitting blood, hands raised. The fight's over - they've been bested.*"
+        ElseIf reason == 9
+            narration = "*" + loser.GetDisplayName() + " keeps reaching for gear the fight forbids, so it goes to " + winner.GetDisplayName() + ".*"
         ElseIf reason == 2
             narration = "*" + loser.GetDisplayName() + " backs off with a hand raised, breathing hard. They've called it - " + winner.GetDisplayName() + " wins this one.*"
         ElseIf reason == 6
@@ -1231,7 +1277,7 @@ Event OnBrawlEnded(String eventName, String strArg, Float numArg, Form sender)
         EndIf
     EndIf
 
-    If reason == 4 && winner && loser
+    If reason == 4 && winner && loser && !SeverActionsNativeExt.Brawl_IsActive(winner) && !SeverActionsNativeExt.Brawl_IsActive(loser)
         ; Broken into real combat: hand both to the forced-combat pipeline, past the cooldown just set.
         SeverActions_Combat.GetInstance().ForceAttack(winner, loser)
     EndIf

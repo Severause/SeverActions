@@ -1,6 +1,11 @@
 customCategory: combat
 name: Yield
 description: "Use when the speaker, losing a real fight, gives up in this line: lowers their weapon and begs or bargains for mercy. They stop fighting, drop their hostility, and fight again only if attacked. Not while still fighting back or bluffing. Giving up a fist-fight is Brawl."
+version: 2
+label: surrender the fight
+summary: "Give up in a real fight the speaker is losing and ask for mercy."
+category: combat
+risk: normal
 questEditorId: SeverActions
 scriptName: SeverActions_Combat
 executionFunctionName: Yield_Execute

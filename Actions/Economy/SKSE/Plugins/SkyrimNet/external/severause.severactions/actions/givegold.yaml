@@ -1,6 +1,11 @@
 customCategory: economy
 name: GiveGold
 description: "Use when the speaker hands coin to someone now, asked or of their own accord: a gift, tip, reward, refund, or payment for something received; whenever the speaker pays and nothing more specific fits. Coin goes from the speaker to them. Not for a promise to pay later, a sum still being discussed, or coin already handed over. Buying an item at once is BuyItem; paying back a recorded debt is RepayDebt; receiving coin is CollectPayment."
+version: 2
+label: give gold
+summary: "Hand coin from the speaker's own purse to someone now."
+category: economy
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Currency
 executionFunctionName: GiveGold_Execute
@@ -10,9 +15,20 @@ parameterMapping:
     description: the actor parting with coin
   - type: dynamic
     name: recipient
+    slot: recipient
+    kind: actor
+    infer: true
     description: "who receives the coin: exact name as listed in Nearby Actors, or the player's name"
   - type: dynamic
     name: amount
+    slot: gold
+    kind: number
+    min: 1
+    infer: true
+    buckets:
+      few_coins: { min: 1, max: 15, representative: 10, criterion: "A few coins, a small tip, spare change." }
+      fair_sum: { min: 16, max: 75, representative: 40, criterion: "A fair payment or a decent handful." }
+      large_sum: { min: 76, max: 500, representative: 150, criterion: "A generous reward or a heavy purse." }
     description: "gold handed over, a whole number"
 enabled: true
 defaultPriority: 6

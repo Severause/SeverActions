@@ -1,6 +1,11 @@
 customCategory: employment
 name: DismissRetainer
 description: "Use when {{ player.name }} ends the speaker's work for them, in this exchange: their venture closes and they go back to their old life. Earnings still waiting for collection and unpaid back-wages are dropped with it. Not for a threat or warning of dismissal, a complaint, or parting with a companion who travels with {{ player.name }} (Companionship)."
+version: 2
+label: leave the job
+summary: "The player has let the speaker go, so their work for the player ends now, whether or not they like it."
+category: economy
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Enterprises
 executionFunctionName: DismissRetainer

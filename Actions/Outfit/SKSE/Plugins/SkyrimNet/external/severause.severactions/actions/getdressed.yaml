@@ -1,6 +1,11 @@
 customCategory: outfit
 name: GetDressed
 description: "Use when the speaker gets dressed again right now: told to, or done bathing, sleeping or being undressed. Puts back on the clothes and armor they took off earlier, or the saved outfit they wore before undressing. Not for specific pieces (EquipArmor) or a different saved outfit (ApplyOutfitPreset)."
+version: 2
+label: get dressed
+summary: "Put back on the clothes and armor the speaker took off earlier."
+category: items
+risk: normal
 questEditorId: SeverActions
 scriptName: SeverActions_Outfit
 executionFunctionName: Dress_Execute

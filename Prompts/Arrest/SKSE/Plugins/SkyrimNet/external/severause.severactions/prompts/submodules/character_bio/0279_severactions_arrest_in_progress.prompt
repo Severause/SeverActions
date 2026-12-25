@@ -3,6 +3,7 @@
    Yields to 0276 for the confronting guard, and to 0277/0278 for a party to the concurrent dispatch. Action rules render
    only where actions are offered: NPC dialogue and the drill-down. #}
 {% set _actionsOffered = render_mode == "action" or (render_mode == "full" and default(responseTarget.type, "none") != "none") %}
+{% set _v2 = sever_actions_v2(actorUUID) != "" %}
 {% if player and player.UUID and actorUUID != player.UUID %}
 {% set arrestState = get_script_property("SeverActions", "SeverActions_Arrest", "ArrestState") %}
 {% set _inPersuasionMode = get_script_property("SeverActions", "SeverActions_ArrestPlayer", "InPersuasionMode") %}
@@ -65,8 +66,8 @@
 {% endif %}
 {% if arrestState == 4 %}
 {% if _actionsOffered %}
-- When {{ actor.name }} has heard the plea and decided, select the **Arrest** action category, then **AcceptEscortPlea** to let {{ prisonerName }} go (won over by argument, coin or mercy) or **RejectEscortPlea** to march on to jail. While still listening, just talk; the verdict is not due on the first line.
-- Until the verdict, no other action category, and not the **Journeys** category: the march is paused, not over.
+- When {{ actor.name }} has heard the plea and decided, {% if _v2 %}use the **let the prisoner go** action (won over by argument, coin or mercy) or **march them on** to go on to jail.{% else %}select the **Arrest** action category, then **AcceptEscortPlea** to let {{ prisonerName }} go (won over by argument, coin or mercy) or **RejectEscortPlea** to march on to jail.{% endif %} While still listening, just talk; the verdict is not due on the first line.
+- Until the verdict, take no other action, travel least of all: the march is paused, not over.
 - The line that gives the verdict explains the ruling, in character.
 {% endif %}
 
@@ -78,7 +79,7 @@
 - Whether letting {{ prisonerName }} go would undermine {{ actor.name }}'s authority or duty.
 {% else %}
 {% if _actionsOffered %}
-- The route to jail is already set: no action category while the arrest lasts, not the **Journeys** category or any other; a travel action would break the march.
+- The route to jail is already set: take no action while the arrest lasts, travel least of all: it would break the march.
 {% endif %}
 - {{ actor.name }} keeps {{ poss }} eyes on the prisoner. If someone speaks to {{ actor.name }}, {{ subj }} answers briefly and makes clear {{ subj }} is taking a prisoner in and cannot stop; {{ subj }} may warn bystanders to stand clear or remark on the prisoner or the road.
 {% endif %}
@@ -96,25 +97,25 @@
 {{ actor.name }} has called on {{ guardName }} to halt and hear {{ poss }} case. {{ guardName }} has stopped, weapon still drawn, and is listening: this is {{ actor.name }}'s one chance to stay out of a cell.
 - {{ actor.name }} makes the case now, clearly and quickly, as {{ poss }} nature leads: innocence, a bribe, mercy, promises of gold or favors, threats, or an appeal to the guard's own character.
 - {{ guardName }} decides: release {{ obj }}, or march on. If {{ actor.name }} drags it out, the guard loses patience and marches on anyway.
-- {{ actor.name }} can only speak now{% if _actionsOffered %}; no action category of any kind{% endif %}.
+- {{ actor.name }} can only speak now{% if _actionsOffered %}; take no action of any kind{% endif %}.
 {% elif arrestState == 3 %}
 ## Being Marched to Jail
 {{ actor.name }} has been arrested by {{ guardName }} and is being marched to jail in restraints, unable to run, fight or break free.
 - {{ actor.name }} can still speak: fear, anger, defiance, resignation or pleas for mercy, as fits {{ poss }} nature.
 {% if escortPleaAttempted %}
-- {{ actor.name }} has already pleaded once on this march; {{ guardName }} will not stop again.{% if _actionsOffered %} No action category of any kind.{% endif %}
+- {{ actor.name }} has already pleaded once on this march; {{ guardName }} will not stop again.{% if _actionsOffered %} Take no action of any kind.{% endif %}
 {% elif _actionsOffered %}
 {# Mirrors appealduringescort.yaml's sever_is_escorted_prisoner gate, so the plea is offered only where the action can appear. #}
 {% if sever_is_escorted_prisoner(actorUUID) != "" %}
-- {{ actor.name }} has one chance to stop the march and plead: select the **Arrest** action category, then **AppealDuringEscort**, in the line where {{ subj }} actually calls on {{ guardName }} to hear {{ obj }} out (innocence, a bribe, mercy), never for a protest or a curse along the way. It works once per arrest. No other action category.
+- {{ actor.name }} has one chance to stop the march and plead: {% if _v2 %}use the **plead with the guard** action{% else %}select the **Arrest** action category, then **AppealDuringEscort**{% endif %}, in the line where {{ subj }} actually calls on {{ guardName }} to hear {{ obj }} out (innocence, a bribe, mercy), never for a protest or a curse along the way. It works once per arrest. Take no other action.
 {% else %}
-- No action category of any kind.
+- Take no action of any kind.
 {% endif %}
 {% endif %}
 {% else %}
 ## Under Arrest
 {{ guardName }} is arresting {{ actor.name }}, closing in and binding {{ poss }} hands, and {{ subj }} cannot resist.
-- {{ actor.name }} can only speak: protest, threaten, plead or go quietly, as fits {{ poss }} nature.{% if _actionsOffered %} No action category of any kind.{% endif %}
+- {{ actor.name }} can only speak: protest, threaten, plead or go quietly, as fits {{ poss }} nature.{% if _actionsOffered %} Take no action of any kind.{% endif %}
 - Once the march to jail begins, {{ subj }} will get one chance to stop it and plead {{ poss }} case.
 {% endif %}
 {% endif %}

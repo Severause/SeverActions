@@ -1,6 +1,11 @@
 customCategory: arrest
 name: DispatchGuardToHome
 description: "Use when the speaker, a guard, is ordered in this line to search a named person's home for evidence of a stated suspicion (skooma, necromancy, stolen goods, Talos worship), or commits to going now. The guard leaves at once and comes back to whoever ordered it with what they found; nobody is arrested by it, and it is the action for any such search. Not for merely voicing suspicion. To bring the person in, DispatchGuardToArrest."
+version: 2
+label: go search a home
+summary: "A guard sets off now to search a named person's home for evidence."
+category: combat
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Arrest
 executionFunctionName: DispatchGuardToHome_Execute
@@ -10,14 +15,20 @@ parameterMapping:
     description: the guard heading out on the search
   - type: dynamic
     name: targetName
+    slot: suspect
+    kind: text
     description: "full name of the person whose home is searched, exactly as known"
   - type: dynamic
     name: senderName
+    slot: ordered_by
+    kind: text
     description: "name of whoever ordered the search and receives the findings, or 'player'; leave empty for the player"
     optional: true
     default: ""
   - type: dynamic
     name: reason
+    slot: looking_for
+    kind: text
     description: "what to look for, e.g. skooma dealing, necromancy, Talos worship, thieving"
     optional: true
     default: "suspicious activity"

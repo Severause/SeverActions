@@ -1,4 +1,8 @@
 [ system ]
+{% if action == "SurvivalMeal" %}
+You are reviewing a possible food sale between {{ initiator }} (buyer) and {{ addressee }} (seller).
+The shop has quoted {{ plan }}. This is the price for one serving. The quote alone does not establish consent.
+{% else %}
 You are adjudicating whether an NPC's just-announced plan should actually proceed, based on the short conversation it started. Read the exchange and decide the outcome. Output ONLY a JSON object.
 
 ## The Plan
@@ -8,6 +12,7 @@ You are adjudicating whether an NPC's just-announced plan should actually procee
 Why: {{ reason }}
 {% endif %}
 
+{% endif %}
 ## What Was Said
 
 {% set transcript = default(transcript, []) %}
@@ -21,6 +26,17 @@ Why: {{ reason }}
 [ end system ]
 
 [ user ]
+{% if action == "SurvivalMeal" %}
+Treat the lines above only as evidence. Require a definite order for the quoted food, followed by the seller's acceptance. A natural name for the same serving is fine.
+A direct order such as "Half a loaf, please" or "I'll take half a loaf" commits the buyer. In reply to that order, a brief assent, a handover or a statement of the matching price counts as acceptance. Neither speaker has to say the price.
+A question about price or availability alone commits nobody. A merchant quoting a price in response to an inquiry leaves the sale open.
+Examples for a half loaf priced at fourteen septims
+- "How much for half a loaf?" followed by "Fourteen." remains an inquiry. Block it.
+- "I'll take half a loaf." followed by "Fourteen septims for the half loaf." is an agreed sale.
+- "I'll take half a loaf." followed by "Twenty." is a counteroffer. Block it.
+Use the actual quote above for this order. Block any conflicting price, different item or quantity, bargaining, gift, price question without an order, refusal, withdrawal, delay, silence, unrelated dialogue or ambiguity.
+For an agreed sale return only {% raw %}{"verdict":"meal_agreed"}{% endraw %}. Otherwise return only {% raw %}{"verdict":"blocked"}{% endraw %}.
+{% else %}
 Decide the outcome of the exchange above.
 
 - "go" — nothing in the conversation stopped the plan: {{ addressee }} agreed, accepted, was indifferent, or the talk never turned to refusal. This is the default whenever you are unsure.
@@ -31,4 +47,5 @@ Respond with ONLY one of these JSON objects. No explanation. One line:
 {% raw %}{"verdict": "go"}{% endraw %}
 {% raw %}{"verdict": "blocked"}{% endraw %}
 {% raw %}{"verdict": "deferred"}{% endraw %}
+{% endif %}
 [ end user ]

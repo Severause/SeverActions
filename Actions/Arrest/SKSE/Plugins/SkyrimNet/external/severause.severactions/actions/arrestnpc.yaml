@@ -1,6 +1,11 @@
 customCategory: arrest
 name: ArrestNPC
 description: "Use when the speaker, a guard, takes an NPC who is here into custody in this line (caught in a crime, wanted, or on the order of someone with authority) and marches them in cuffs to this hold's jail. Not for warnings, threats of arrest, suspicions, or someone only mentioned. A companion of {{ player.name }} may be stopped for questioning first. Someone elsewhere is DispatchGuardToArrest; {{ player.name }} is ArrestPlayer. Binding someone to keep at the speaker's side is Captives."
+version: 2
+label: arrest someone here
+summary: "A guard takes someone who is here, not the player, into custody and marches them to jail."
+category: combat
+risk: high
 questEditorId: SeverActions
 scriptName: SeverActions_Arrest
 executionFunctionName: ArrestNPC_Internal
@@ -10,6 +15,8 @@ parameterMapping:
     description: the guard making the collar
   - type: dynamic
     name: suspect
+    slot: suspect
+    kind: actor
     description: "exact name of the NPC to arrest, who must be nearby (as listed in Nearby Actors)"
 enabled: true
 eligibilityRules:

@@ -1,6 +1,11 @@
 customCategory: sa_companionship
 name: AttendSomeone
-description: "Use when the speaker agrees in this line, or decides now on their own, to take up a standing duty of attending someone present, as a bodyguard, squire, steward or the like: from then on they keep at that person's side in their working hours, and both of them know it. Already attending that person, only the role changes. Not for a promise of someday, walking along with someone right now, or joining {{ player.name }} as a companion (SetCompanion)."
+description: "Unpaid only. For a fee use AcceptAgreement. Use when the speaker agrees in this line, or decides now on their own, to take up a standing duty of attending someone present, as a bodyguard, squire, steward or the like: from then on they keep at that person's side in their working hours, and both of them know it. Already attending that person, only the role changes. Not for a promise of someday, walking along with someone right now, or joining {{ player.name }} as a companion (SetCompanion)."
+version: 2
+label: attend someone
+summary: "Take up a standing duty at someone's side, such as bodyguard, squire or steward."
+category: follower
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_FollowerManager
 executionFunctionName: AttendSomeone_Execute
@@ -10,9 +15,12 @@ parameterMapping:
     description: the one taking up the duty
   - type: dynamic
     name: principal
+    slot: attended_person
+    kind: actor
     description: "exact name of the person the speaker will attend, as listed in Nearby Actors; never the player or the speaker"
   - type: dynamic
     name: role
+    kind: text
     description: "what the speaker is to that person, in a word or a few, e.g. 'bodyguard', 'squire', 'steward', 'companion'; leave empty when no role was named"
     optional: true
     default: ""
@@ -22,10 +30,10 @@ eligibilityRules:
   # The duty seats them in an alias package that outranks a quest's own, so only NPCs SeverActions already manages
   # (a companion, or an NPC with a home, a relax spot or an attendance) are offered it; the Actions page reaches anyone.
   - conditions:
-      - decoratorName: "is_sever_follower"
+      - decoratorName: "sever_roster_status"
         arguments: ["currentActor"]
-        comparisonOperator: "!="
-        expectedValue: ""
+        comparisonOperator: "=="
+        expectedValue: "member"
       - decoratorName: "sever_home"
         arguments: ["currentActor"]
         comparisonOperator: "!="

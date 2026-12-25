@@ -1,6 +1,11 @@
 customCategory: sa_outlawcamp
 name: SwearCampToPlayer
 description: "Use when the speaker, chief of an outlaw camp, has just agreed to terms in this conversation: their whole camp will serve {{ player.name }} as its patron. The camp keeps its ground and its work and sends {{ player.name }} a share of what it takes. Hard to undo. Not while the chief is still weighing it, bargaining, demanding a toll, or just being friendly."
+version: 2
+label: swear the camp over
+summary: "The chief agrees that the whole camp will serve the player."
+category: relationships
+risk: high
 questEditorId: SeverActions
 scriptName: SeverActions_Enterprises
 executionFunctionName: SwearCampToPlayer

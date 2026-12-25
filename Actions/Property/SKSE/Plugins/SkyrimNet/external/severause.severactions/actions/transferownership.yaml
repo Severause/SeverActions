@@ -1,6 +1,11 @@
 customCategory: items
 name: TransferOwnership
 description: "Use only when the speaker formally hands {{ player.name }} a house or building they own in this line, deed and keys from now on: a Jarl rewarding a great service, an owner giving up their home or business. Only its owner, a member of the household or guild that owns it, or that hold's Jarl can grant it; a steward or courtier cannot, even on the Jarl's word. Anyone living there keeps their place. Not for inviting {{ player.name }} to stay, renting a room, a sale still being haggled over, or a promise for later."
+version: 2
+label: grant the property
+summary: "Formally give the player a house or building the speaker owns."
+category: economy
+risk: high
 questEditorId: SeverActions
 scriptName: SeverActions_Property
 executionFunctionName: TransferOwnership
@@ -10,6 +15,8 @@ parameterMapping:
     description: the actor with authority to grant the property — its current owner, a member of its owning faction, or the Jarl whose hold contains it
   - type: dynamic
     name: propertyName
+    slot: property
+    kind: text
     # optional: an omitted required key aborts the call.
     optional: true
     default: ""

@@ -2,6 +2,11 @@
 customCategory: sa_journeys
 name: CancelTravel
 description: "Use when the speaker, already on the way to a destination, calls the trip off in this line: {{ player.name }} tells them to stop, turn back or not go after all, or they change their mind now. They stop where they are; a companion falls back in behind {{ player.name }}, anyone else returns to their routine. Not for a trip that has not started."
+version: 2
+label: call off the trip
+summary: "Stop the trip the speaker is already making."
+category: movement
+risk: normal
 questEditorId: SeverActions
 scriptName: SeverActions_Travel
 executionFunctionName: CancelTravel

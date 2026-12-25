@@ -604,6 +604,42 @@ Function _OnArrivedWaiting(Actor akNPC, String asPlace)
     Debug.Notification(SeverActionsNativeExt2.Native_L10nFmt("travel.arrivedAt", akNPC.GetDisplayName(), asPlace))
 EndFunction
 
+; Stop only this journey's walk before native placement. Arrival sandbox
+; starts later via the normal waiting callback, after stable observations.
+Function PrepareArrival(Actor akNPC, Int handle) Global
+    If !akNPC || handle <= 0 || SeverActionsNativeExt2.Travel_GetPhaseByActor(akNPC) != 1
+        Return
+    EndIf
+    SeverActions_TravelCore owner = Instance()
+    If owner && owner._JourneyHandle(akNPC) == handle
+        owner._RemoveTravelOverrides(akNPC)
+        akNPC.EvaluatePackage()
+    EndIf
+EndFunction
+
+Function RefreshAssignmentWait(Actor akNPC, Int handle, ObjectReference marker) Global
+    ; A delayed callback cannot take over a different job or an externally moved actor.
+    If !akNPC || !marker || !akNPC.Is3DLoaded() || akNPC.IsDead() || akNPC.IsInCombat() || akNPC.GetCurrentScene()
+        Return
+    EndIf
+    SeverActions_TravelCore owner = Instance()
+    If !owner || akNPC.GetParentCell() != marker.GetParentCell() || !akNPC.IsInInterior()
+        Return
+    EndIf
+    If SeverActionsNativeExt2.Travel_GetPhaseByActor(akNPC) != 2 || owner._JourneyHandle(akNPC) != handle
+        Return
+    EndIf
+    owner._RefreshOwnedSandbox(akNPC, handle)
+EndFunction
+
+Function _RefreshOwnedSandbox(Actor akNPC, Int handle)
+    Package sandbox = Game.GetFormFromFile(FID_SANDBOX_PKG, "SeverActions.esp") as Package
+    If sandbox && akNPC.GetCurrentPackage() != sandbox && !_GetJourneySandbox(akNPC)
+        _ApplyArrivalSandbox(akNPC)
+        Debug.Trace("[SeverActions_TravelCore] Reapplied assignment wait for " + akNPC.GetDisplayName() + " handle " + handle)
+    EndIf
+EndFunction
+
 Function _ApplyArrivalSandbox(Actor akNPC)
     Package sandbox = _GetJourneySandbox(akNPC)
     Package defaultSandbox = Game.GetFormFromFile(FID_SANDBOX_PKG, "SeverActions.esp") as Package

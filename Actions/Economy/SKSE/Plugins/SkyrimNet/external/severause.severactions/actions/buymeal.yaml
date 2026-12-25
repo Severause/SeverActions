@@ -1,0 +1,59 @@
+customCategory: economy
+name: BuyMeal
+description: "A hungry follower decides to get food for themselves from a nearby innkeeper or merchant, including when the player suggests it. Start the visit before a sale has been agreed. The follower will walk over and ask about one affordable dish from real stock. Do not invent a menu, quote a price or claim to have eaten. The merchant accepting an order uses SellItem."
+version: 2
+label: go buy a meal
+summary: "A hungry follower goes to a nearby innkeeper or merchant to ask about food."
+category: economy
+risk: normal
+questEditorId: SeverActions
+scriptName: SeverActions_Currency
+executionFunctionName: BuyMeal_Execute
+parameterMapping:
+  - type: speaker
+    name: akBuyer
+    description: the hungry companion buying their own meal
+  - type: dynamic
+    name: seller
+    slot: seller
+    kind: actor
+    infer: true
+    description: "Exact name of the nearby merchant or innkeeper the companion will ask for food, never the player"
+enabled: true
+defaultPriority: 6
+eligibilityRules:
+  - conditions:
+      - decoratorName: "is_follower"
+        arguments: ["currentActor"]
+        comparisonOperator: "=="
+        expectedValue: true
+    logicalOperator: "AND"
+    required: true
+  - conditions:
+      - decoratorName: "is_in_combat"
+        arguments: ["currentActor"]
+        comparisonOperator: "=="
+        expectedValue: false
+    logicalOperator: "AND"
+    required: true
+  - conditions:
+      - decoratorName: "sever_in_scene"
+        arguments: ["currentActor"]
+        comparisonOperator: "=="
+        expectedValue: ""
+    logicalOperator: "AND"
+    required: true
+  - conditions:
+      # A BOUND captive cannot act. Hands tied, held, going nowhere - and an
+      # LLM handed an action it cannot use will call it every round anyway
+      # (owner report 2026-09-07). Custom decorator, so a STRING compare:
+      # "" = not a victim -> eligible. Speech and internal bookkeeping are
+      # deliberately exempt from this sweep: AppealDuringEscort (its speaker
+      # IS the prisoner), ModifyArousal and ModifyArousalSLO. See the
+      # is_kidnap_victim bullet in CLAUDE.md.
+      - decoratorName: "is_kidnap_victim"
+        arguments: ["currentActor"]
+        comparisonOperator: "=="
+        expectedValue: ""
+    logicalOperator: "AND"
+    required: true

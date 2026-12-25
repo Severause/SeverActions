@@ -1,6 +1,11 @@
 customCategory: sa_companionship
 name: DeclineCompanionRequest
 description: "Only while {{ player.name }} has just asked the speaker to travel with them as a companion and is waiting for an answer: the speaker turns it down in this line, for reasons of their own. Agreeing is SetCompanion; still asking questions or weighing it, just talk."
+version: 2
+label: decline to join
+summary: "Turn down the player's request to travel with them as a companion."
+category: follower
+risk: normal
 questEditorId: SeverActions
 scriptName: SeverActions_FollowerManager
 executionFunctionName: DeclineCompanionRequest

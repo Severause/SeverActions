@@ -5,6 +5,7 @@
    is stored as <br> (a saved StorageUtil string is cut at a real one) and turned back part by part; the DLL
    never cuts a part inside a <br>. #}
 {% set isReading = papyrus_util("GetIntValue", actorUUID, "SeverActions_ReadingBook", 0) %}
+{% set _v2 = sever_actions_v2(actorUUID) != "" %}
 {% if isReading == 1 %}
 {% set bookTitle = papyrus_util("GetStringValue", actorUUID, "SeverActions_ReadingBookTitle", "") %}
 {% set bookText = papyrus_util("GetStringValue", actorUUID, "SeverActions_ReadingBookText", "") %}
@@ -24,7 +25,7 @@ The book's complete text is between the markers below. Nothing you remember abou
 1. Read ONLY the exact text between the markers, word for word — never invent, add, or recall content from memory. Do not paraphrase or embellish.
 2. Read continuously — as much of the text as possible per response. Ignore any dialogue length limits.
 3. Do not repeat text already read; pick up where you left off. No title between sections, no commentary, no narrated actions (no clearing throats or turning pages), no closing remarks when stopping mid-text.
-4. When you have read every word, select the **Items** action category with intent "stop reading", then **StopReading**. Only after it may you share thoughts in character.
+4. When you have read every word, {% if _v2 %}use the **stop reading** action{% else %}select the **Items** action category with intent "stop reading", then **StopReading**{% endif %}. Only after it may you share thoughts in character.
 
 {% endif %}
 {% endif %}
@@ -48,7 +49,7 @@ The book's complete text is between the markers below. Nothing you remember abou
 2. Then share {{ actor.name }}'s own view: whether they agree, what it reminds them of, how it touches their own life.
 3. You may quote a short passage that struck them, but do not recite the text.
 4. This is a conversation, not a book report. Ignore any dialogue length limits and take the space a real summary and reaction need.
-5. When you are done sharing your thoughts, select the **Items** action category with intent "stop reading", then **StopReading**.
+5. When you are done sharing your thoughts, {% if _v2 %}use the **stop reading** action{% else %}select the **Items** action category with intent "stop reading", then **StopReading**{% endif %}.
 
 {% endif %}
 {% endif %}

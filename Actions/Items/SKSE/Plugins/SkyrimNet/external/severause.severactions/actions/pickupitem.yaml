@@ -1,6 +1,11 @@
 customCategory: items
 name: PickUpItem
 description: "Use when the speaker decides or agrees to pick up a loose item lying nearby (see Nearby Objects) for themselves, now: a sword in the dirt, an apple under a table, a mountain flower by the road. Not for anything inside a chest, sack or body (LootContainer, LootCorpse), or fetching it for someone (BringItem). Taking something that belongs to someone else is theft; if seen, the speaker gets a bounty."
+version: 2
+label: pick up an item
+summary: "Pick up a loose item lying nearby for the speaker to keep."
+category: items
+risk: normal
 questEditorId: SeverActions
 scriptName: SeverActions_Loot
 executionFunctionName: PickUpItem_Execute
@@ -10,6 +15,7 @@ parameterMapping:
     description: the actor reaching down to grab it
   - type: dynamic
     name: item
+    kind: text
     description: "name or kind of the loose item nearby (e.g. 'Iron Sword', 'potion', 'mountain flower')"
 enabled: true
 eligibilityRules:

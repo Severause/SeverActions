@@ -1,6 +1,11 @@
 customCategory: sa_companionship
 name: StopAttending
 description: "Use when the speaker, who attends someone as a standing duty, gives that duty up in this line, by their own choice or because {{ player.name }} releases them from it: they stop keeping at that person's side, and their working hours are their own again. Not for a short absence, a complaint about the duty, waiting somewhere for {{ player.name }} (WaitForPlayerHere), or parting ways with {{ player.name }} (DismissFollower)."
+version: 2
+label: give up attending
+summary: "Give up the standing duty at someone's side."
+category: follower
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_FollowerManager
 executionFunctionName: StopAttending_Execute

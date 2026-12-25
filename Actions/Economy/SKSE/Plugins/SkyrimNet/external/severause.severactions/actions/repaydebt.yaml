@@ -1,6 +1,11 @@
 customCategory: economy
 name: RepayDebt
 description: "Use when the speaker pays back, now, money they owe this person: coin toward their own tab or loan. An amount of 0 pays everything owed; it never pays more than the debt. Not for promising to repay later. Collecting what the speaker is owed is CollectPayment; a gift is GiveGold; working a debt off without coin is ReduceDebt."
+version: 2
+label: repay my debt
+summary: "Pay back, now, money the speaker owes this person."
+category: economy
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Currency
 executionFunctionName: RepayDebt_Execute
@@ -10,9 +15,15 @@ parameterMapping:
     description: the actor paying back what they owe
   - type: dynamic
     name: creditor
+    slot: creditor
+    kind: actor
+    infer: true
     description: "who the speaker owes: exact name as listed in Nearby Actors, or the player's name"
   - type: dynamic
     name: amount
+    slot: gold
+    kind: number
+    min: 0
     description: "gold to pay, a whole number; 0 or left empty pays everything owed"
     optional: true
     default: 0

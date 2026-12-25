@@ -68,7 +68,7 @@ The evidence is weak, circumstantial at best.
 The evidence is inconclusive.
 {% endif %}
 {% endif %}
-- {{ actor.name }} is on official business and will not be sidetracked{% if _actionsOffered %}: no action category until the errand is done{% endif %}.
+- {{ actor.name }} is on official business and will not be sidetracked{% if _actionsOffered %}: take no action until the errand is done{% endif %}.
 - If someone speaks to {{ actor.name }}, {{ subj }} answers briefly and makes clear {{ subj }} is on duty and busy.
 {% else %}
 {% set targetName = "" %}
@@ -79,13 +79,13 @@ The evidence is inconclusive.
 {% if dispatchPhase <= 2 %}
 ## On Duty: Making an Arrest
 {{ actor.name }} has been sent to arrest {{ targetName }} and has {{ poss }} mind on reaching them.
-- {{ actor.name }} is on official business and will not be sidetracked{% if _actionsOffered %}: no action category until the arrest is made{% endif %}.
+- {{ actor.name }} is on official business and will not be sidetracked{% if _actionsOffered %}: take no action until the arrest is made{% endif %}.
 - If someone speaks to {{ actor.name }}, {{ subj }} answers briefly and makes clear {{ subj }} is on urgent guard business and cannot stop.
 {% elif dispatchPhase == 5 %}
 ## On Duty: Escorting a Prisoner
 {{ actor.name }} has {{ targetName }} in restraints and is marching them {% if senderName != "" %}to {{ senderName }} for judgment{% else %}to jail{% endif %}.
 {% if _actionsOffered %}
-- The route is already set: no action category while the march lasts, not the **Journeys** category or any other; a travel action would break the escort.
+- The route is already set: take no action while the march lasts, travel least of all: it would break the escort.
 {% endif %}
 - {{ actor.name }} keeps {{ poss }} eyes on the prisoner. If someone speaks to {{ actor.name }}, {{ subj }} answers briefly and makes clear {{ subj }} is taking a prisoner in and cannot stop; {{ subj }} may warn bystanders to stand clear or remark on the prisoner or the road.
 {% endif %}
@@ -103,7 +103,7 @@ The evidence is inconclusive.
 {% endif %}
 ## Under Arrest
 {{ actor.name }} has been arrested by {{ guardName }} and is being marched in restraints {% if senderName != "" %}to face {{ senderName }}{% else %}to jail{% endif %}. {{ subj | capitalize }} cannot run, fight or break free.
-- {{ actor.name }} can only speak: fear, anger, defiance, resignation, pleas for mercy or threats, as fits {{ poss }} nature.{% if _actionsOffered %} No action category of any kind.{% endif %}
+- {{ actor.name }} can only speak: fear, anger, defiance, resignation, pleas for mercy or threats, as fits {{ poss }} nature.{% if _actionsOffered %} Take no action of any kind.{% endif %}
 {% endif %}
 {% endif %}
 {% endif %}

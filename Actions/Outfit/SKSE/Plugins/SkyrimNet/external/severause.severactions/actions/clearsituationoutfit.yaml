@@ -1,6 +1,11 @@
 customCategory: outfit
 name: ClearSituationOutfit
 description: "Use when the speaker is told, or decides, in this line to stop changing outfit by themselves in one situation. Drops that situation's own outfit rule; they keep wearing whatever they have on now. Not for changing clothes now (ApplyOutfitPreset) or setting a new rule (SetSituationOutfit)."
+version: 2
+label: drop an outfit rule
+summary: "Stop changing outfit automatically in one situation."
+category: items
+risk: normal
 questEditorId: SeverActions
 scriptName: SeverActions_Outfit
 executionFunctionName: ClearSituationPreset_Execute
@@ -10,6 +15,16 @@ parameterMapping:
     description: the actor dropping a standing wardrobe rule
   - type: dynamic
     name: situation
+    slot: situation
+    kind: choice
+    choices:
+      town: "In a town or city."
+      adventure: "Out on the road or in the wilds."
+      home: "At home."
+      sleep: "In bed or asleep."
+      combat: "In a fight."
+      rain: "In the rain."
+      snow: "In the snow."
     description: "the situation to drop the rule for: one of town, adventure, home, sleep, combat, rain, snow"
 enabled: true
 eventString: "{{ actor.name }} stops dressing automatically for {{ situation }}"

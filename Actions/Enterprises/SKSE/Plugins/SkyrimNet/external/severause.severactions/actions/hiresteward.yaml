@@ -1,6 +1,11 @@
 customCategory: employment
 name: HireSteward
 description: "Use when {{ player.name }} appoints the speaker, one of their retainers, steward of their hold and the speaker accepts, in this exchange. From then on the hold's other retainers pay their weekly take into the steward's vault, so {{ player.name }} collects the whole hold from one person; the steward keeps 15 of every hundred gold collected instead of a wage. One steward per hold: if the seat is taken, nothing happens. Not for an offer still under discussion or a someday idea."
+version: 2
+label: accept the stewardship
+summary: "Accept the player's appointment as steward of the hold."
+category: economy
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Enterprises
 executionFunctionName: HireSteward

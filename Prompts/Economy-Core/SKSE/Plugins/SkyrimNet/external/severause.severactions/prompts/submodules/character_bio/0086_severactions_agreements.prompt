@@ -1,0 +1,16 @@
+{% if (render_mode == "full" or render_mode == "thoughts" or render_mode == "transform" or render_mode == "action") and actorUUID and actorUUID != 0 and not is_player(actorUUID) %}
+{% set agreement = sever_pending_agreement(actorUUID) %}
+{% if agreement != "" %}
+## Agreement with {{ player.name }}
+
+{{ agreement }}
+
+{% endif %}
+{% set recall = sever_meeting_recall(actorUUID) %}
+{% if recall != "" %}
+## Meetings You Took Part In
+
+{{ recall }}
+
+{% endif %}
+{% endif %}

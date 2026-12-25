@@ -4,7 +4,7 @@ Scriptname SeverActions_Courier extends Quest
  time, spawned by the native CourierManager, hands over the whole queue. Travel keeps an
  M-I-STUB safe exit for each function moved here (F7). No OnInit setup (DR20): the couriers
  provider's stage 1 calls Maintenance. Answers the shared SeverActions_TravelComplete on the
- "courier" tag only (M-E); its tick arms only while there is work, so Init K4 does not watch it.
+ "courier" tag only, matching the journey handle to the trip it started (M-E); its tick arms only while there is work, so Init K4 does not watch it.
  Calls SeverActions_TravelCore statically, legal because travelcore is in this bundle's
  requires closure (DR2).}
 
@@ -29,14 +29,19 @@ Float Property CourierMinIntervalDays = 7.0 AutoReadOnly
 Form[] CourierWsBlacklist
 Bool CourierWsBlacklistBuilt = false
 
-; True while TryDispatchQueuedCourier runs. A call on another object or a synced native lets
-; another thread into this script, so without it two dispatches can read the same letter
-; and the second pops the one behind it. Cleared by Maintenance on every load.
+; Only the FIFO head can settle. It stays in the queue until the DLL confirms it.
+; Each trip has its own id (_tag) and journey handle because CourierManager reuses the same actor.
 Bool _courierDispatching = false
-
-; True while a call adds to or pops the five queue lists (_LockQueue / _UnlockQueue), so the
-; lists always change together. Cleared by Maintenance on every load.
 Bool _courierQueueLocked = false
+Bool _handingOver = false
+Int _loadEpoch = 0
+Int _lastTicket = 0
+Int _serial = 0
+Int _handle = 0
+String _tag = ""
+Int _missed = 0
+Bool _retry = false
+Float _retryAfter = 0.0
 
 ; Single-courier rule: at most one courier at a time and one per
 ; CourierMinIntervalDays. Every letter queues; the courier hands over the first
@@ -51,10 +56,38 @@ EndEvent
 Function Maintenance()
     {Load recovery from the couriers provider's stage 1 (idempotent, DR20): re-registers the
      listeners and re-arms the poll while letters wait or a courier is out (ticks do not survive a load).}
-    _courierDispatching = false
+    _loadEpoch += 1
+    _courierDispatching = true
     _courierQueueLocked = false
+    _handingOver = false
+    _retryAfter = 0.0 ; real-time deadlines do not cross loads
+    _missed = 0
     _RegisterEvents()
-    If StorageUtil.StringListCount(self, "SeverTravel_CourierQ_Body") > 0 || ActiveCourierLive()
+    _LockQueue()
+    _LevelQueue()
+    Actor old = StorageUtil.GetFormValue(self, "SeverTravel_ActiveCourier") as Actor
+    If old && _tag == ""
+        ; Pre-ticket saves removed the lead letter from the FIFO at spawn.
+        String body = StorageUtil.GetStringValue(old, "SA_CourierBody")
+        If body != ""
+            Actor writer = StorageUtil.GetFormValue(old, "SA_CourierSender") as Actor
+            Int fid = 0
+            If writer
+                fid = writer.GetFormID()
+            EndIf
+            _Prepend("SeverTravel_CourierQ_SenderFid", fid as String)
+            _Prepend("SeverTravel_CourierQ_Subject", StorageUtil.GetStringValue(old, "SA_CourierSubject"))
+            _Prepend("SeverTravel_CourierQ_Body", body)
+            _Prepend("SeverTravel_CourierQ_Reason", StorageUtil.GetStringValue(old, "SA_CourierReason"))
+            _Prepend("SeverTravel_CourierQ_SenderName", StorageUtil.GetStringValue(old, "SA_CourierSenderName"))
+            _Prepend("SeverTravel_CourierQ_Ticket", _NewTicket())
+            StorageUtil.UnsetStringValue(old, "SA_CourierBody")
+        EndIf
+        _tag = JOURNEY_TAG
+    EndIf
+    _UnlockQueue()
+    _courierDispatching = false
+    If StorageUtil.StringListCount(self, "SeverTravel_CourierQ_Body") > 0 || _tag != ""
         ChronoArm(TICK_INTERVAL)
     EndIf
 EndFunction
@@ -96,25 +129,52 @@ EndEvent
 ; The orchestrator's completion (canonical callback, M-E)
 
 Event OnTravelComplete(string eventName, string strArg, float numArg, Form sender)
-    {strArg = "<callbackTag>|<status>"; answers the courier tag only. Any status but
-     "cancelled" delivers; cancelled releases the courier and loses its letter.}
     Int pipePos = StringUtil.Find(strArg, "|")
-    If pipePos < 0
+    If pipePos < 0 || _tag == "" || _handingOver
         Return
     EndIf
-    If StringUtil.Substring(strArg, 0, pipePos) != JOURNEY_TAG
-        Return
-    EndIf
+    String tag = StringUtil.Substring(strArg, 0, pipePos)
     String status = StringUtil.Substring(strArg, pipePos + 1, 0)
-    Actor courierNpc = sender as Actor
-    If courierNpc != None
-        If status != "cancelled"
-            DeliverCourierLetter(courierNpc)
-        Else
-            SeverActionsNativeExt.Courier_Release(courierNpc)
-        EndIf
+    Actor c = sender as Actor
+    If tag != JOURNEY_TAG || status == "waiting" || !c
+        Return
+    EndIf
+    ; A late event of an earlier trip carries its handle. Saves from before the handle was kept have 0.
+    If c != StorageUtil.GetFormValue(self, "SeverTravel_ActiveCourier") || (_handle > 0 && numArg as Int != _handle) || _handingOver
+        Return
+    EndIf
+    _handingOver = true
+    If status == "arrived"
+        DeliverCourierLetter(c)
+    Else
+        _RetryDelivery(c, status)
     EndIf
 EndEvent
+
+Function _RetryDelivery(Actor c, String why)
+    ; No pop, no seven-day penalty. Cancel only the journey we own.
+    _handingOver = true
+    Int oldHandle = _handle
+    _tag = ""
+    _handle = 0
+    If oldHandle > 0 && SeverActionsNativeExt.Travel_IsActive(oldHandle)
+        SeverActionsNativeExt.Travel_Cancel(oldHandle)
+    EndIf
+    If c && !c.IsDeleted()
+        _ClearCourierHolds(c)
+        SeverActionsNativeExt.Courier_Release(c)
+    EndIf
+    StorageUtil.UnsetFormValue(self, "SeverTravel_ActiveCourier")
+    _retry = StorageUtil.StringListCount(self, "SeverTravel_CourierQ_Body") > 0
+    If _retry
+        _retryAfter = Utility.GetCurrentRealTime() + 30.0
+    Else
+        _retryAfter = 0.0
+    EndIf
+    _handingOver = false
+    DebugMsg("Delivery interrupted (" + why + "), remaining mail retained")
+    ChronoArm(TICK_INTERVAL)
+EndFunction
 
 ; The courier
 
@@ -144,9 +204,8 @@ Event OnVentureLetter(string eventName, string strArg, float numArg, Form sender
     String subj   = SeverActionsNativeExt2.Venture_LetterSubject(retainer)
     String body   = SeverActionsNativeExt2.Venture_LetterBody(retainer)
     String reason = SeverActionsNativeExt2.Venture_LetterReason(retainer)
-    SeverActionsNativeExt2.Venture_ClearLetter(retainer)
-    If body != ""
-        DispatchCourier(retainer, subj, body, reason)
+    If body != "" && DispatchCourier(retainer, subj, body, reason) > 0
+        SeverActionsNativeExt2.Venture_ClearLetter(retainer)
     EndIf
 EndEvent
 
@@ -165,18 +224,19 @@ Int Function DispatchCourier(Actor akSender, String asSubject, String asBody, St
 EndFunction
 
 Bool Function ActiveCourierLive()
-    {Is a dispatched courier still on the job? Frees the lock when the courier is dead,
-     deleted or parked (CourierManager disables the reused courier), or unloaded more than
-     6 game hours after dispatch.}
-    Actor c = StorageUtil.GetFormValue(self, "SeverTravel_ActiveCourier") as Actor
-    If c == None
+    If _handingOver
+        Return true
+    EndIf
+    If _tag == ""
         Return false
     EndIf
-    Bool stale = (!c.Is3DLoaded()) && \
-        (Utility.GetCurrentGameTime() - StorageUtil.GetFloatValue(self, "SeverTravel_ActiveCourierGT", 0.0)) > 0.25
-    If c.IsDead() || c.IsDeleted() || c.IsDisabled() || stale
-        StorageUtil.UnsetFormValue(self, "SeverTravel_ActiveCourier")
-        Return false
+    Actor c = StorageUtil.GetFormValue(self, "SeverTravel_ActiveCourier") as Actor
+    If !c || c.IsDead() || c.IsDeleted() || c.IsDisabled() || (!c.Is3DLoaded() && \
+        Utility.GetCurrentGameTime() - StorageUtil.GetFloatValue(self, "SeverTravel_ActiveCourierGT", 0.0) > 0.25)
+        If !_handingOver
+            _RetryDelivery(c, "courier unavailable")
+        EndIf
+        Return _handingOver
     EndIf
     Return true
 EndFunction
@@ -194,11 +254,8 @@ Bool Function QueueHasUrgent()
 EndFunction
 
 Bool Function TryDispatchQueuedCourier()
-    {The gate for every courier spawn (outdoors, no live courier, cooldown). Moves the first
-     queued letter onto the courier; the rest stay queued and go with it at delivery, so a
-     lost courier costs at most one letter. Returns true when a courier was dispatched;
-     false at once while another call is dispatching.}
-    If _courierDispatching
+    {The gate for every courier spawn. Only one dispatch or handoff at a time.}
+    If _courierDispatching || _handingOver
         Return false
     EndIf
     _courierDispatching = true
@@ -209,6 +266,9 @@ EndFunction
 
 Bool Function _DispatchFirstLetter()
     {TryDispatchQueuedCourier's body; only it calls this.}
+    If ActiveCourierLive() || Utility.GetCurrentRealTime() < _retryAfter
+        Return false
+    EndIf
     If StorageUtil.StringListCount(self, "SeverTravel_CourierQ_Body") == 0
         Return false
     EndIf
@@ -216,26 +276,13 @@ Bool Function _DispatchFirstLetter()
     If player == None || player.IsInInterior() || CourierBlockedWorldspace(player)
         Return false
     EndIf
-    If ActiveCourierLive()
-        Return false   ; their arrival hands over the whole queue anyway
-    EndIf
     Float nowGT = Utility.GetCurrentGameTime()
-    If nowGT - StorageUtil.GetFloatValue(self, "SeverTravel_LastCourierGT", -100.0) < CourierMinIntervalDays && !QueueHasUrgent()
-        Return false   ; cooldown (urgent letters bypass it)
-    EndIf
-
-    If _DropMootLetters() == 0
+    If !_retry && nowGT - StorageUtil.GetFloatValue(self, "SeverTravel_LastCourierGT", -100.0) < CourierMinIntervalDays && !QueueHasUrgent()
         Return false
     EndIf
-
-    ; Read letter 0; pop it only after a successful spawn.
-    Actor akSender = Game.GetFormEx(StorageUtil.StringListGet(self, "SeverTravel_CourierQ_SenderFid", 0) as Int) as Actor
-    String asSubject = StorageUtil.StringListGet(self, "SeverTravel_CourierQ_Subject", 0)
-    String asBody    = StorageUtil.StringListGet(self, "SeverTravel_CourierQ_Body", 0)
-    String asReason  = StorageUtil.StringListGet(self, "SeverTravel_CourierQ_Reason", 0)
-    String senderNm  = StorageUtil.StringListGet(self, "SeverTravel_CourierQ_SenderName", 0)
-    If senderNm == "" && akSender != None
-        senderNm = akSender.GetDisplayName()
+    If !_DropMootHeads()
+        _retry = false
+        Return false
     EndIf
 
     ; Spawn well out so the courier travels in rather than appearing beside the player.
@@ -249,38 +296,22 @@ Bool Function _DispatchFirstLetter()
     ; still on him: the loiter sandbox (100) would outrank a pool-full jog override (85)
     ; and hold him after the journey.
     _ClearCourierHolds(courier)
-    _LockQueue()
-    StorageUtil.StringListRemoveAt(self, "SeverTravel_CourierQ_SenderFid", 0)
-    StorageUtil.StringListRemoveAt(self, "SeverTravel_CourierQ_Subject", 0)
-    StorageUtil.StringListRemoveAt(self, "SeverTravel_CourierQ_Body", 0)
-    StorageUtil.StringListRemoveAt(self, "SeverTravel_CourierQ_Reason", 0)
-    StorageUtil.StringListRemoveAt(self, "SeverTravel_CourierQ_SenderName", 0)
-    _UnlockQueue()
     StorageUtil.SetFormValue(self, "SeverTravel_ActiveCourier", courier)
     StorageUtil.SetFloatValue(self, "SeverTravel_ActiveCourierGT", nowGT)
-    StorageUtil.SetFloatValue(self, "SeverTravel_LastCourierGT", nowGT)
-
-    ; Stash the letter on the courier until it reaches the player, with the sender's
-    ; name snapshot (see QueueCourierLetter).
-    StorageUtil.SetFormValue(courier, "SA_CourierSender", akSender)
-    StorageUtil.SetStringValue(courier, "SA_CourierSenderName", senderNm)
-    StorageUtil.SetStringValue(courier, "SA_CourierSubject", asSubject)
-    StorageUtil.SetStringValue(courier, "SA_CourierBody", asBody)
-    StorageUtil.SetStringValue(courier, "SA_CourierReason", asReason)
-
-    ; Jog in through the orchestrator: OnTravelComplete fires in arrival range and
-    ; DeliverCourierLetter does the final approach. 300s cap; a timeout or abort still
-    ; delivers, only a cancel loses the letter.
+    _serial += 1
+    _tag = JOURNEY_TAG + ":" + _serial
+    _missed = 0
+    _handle = SeverActionsNativeExt.Travel_Begin(courier, player, _TravelKW(), 400.0, JOURNEY_TAG, TRAVEL_OPTIONS_DEFAULT, 300, SPEED_JOG)
+    If _handle <= 0
+        _RetryDelivery(courier, "journey rejected")
+        Return false
+    EndIf
     Package travelPkg = SeverActionsNativeExt.Travel_GetSpeedPackage(SPEED_JOG)
-    Int cHandle = SeverActionsNativeExt.Travel_Begin(courier, player, _TravelKW(), 400.0, JOURNEY_TAG, TRAVEL_OPTIONS_DEFAULT, 300, SPEED_JOG)
-    ; The Traveler_NN pool alias (a clone of travelPkg, priority 106) drives the jog; the
-    ; override applies only when the pool is exhausted or Begin failed, so no two compete.
-    If travelPkg != None && (cHandle <= 0 || !SeverActionsNativeExt2.Travel_HasAlias(cHandle))
+    If travelPkg && !SeverActionsNativeExt2.Travel_HasAlias(_handle) && !_handingOver && _tag != ""
         ActorUtil.AddPackageOverride(courier, travelPkg, TRAVEL_PACKAGE_PRIORITY, 1)
         courier.EvaluatePackage()
     EndIf
-    DebugMsg("TryDispatchQueuedCourier: courier en route from afar (" \
-        + StorageUtil.StringListCount(self, "SeverTravel_CourierQ_Body") + " more letter(s) ride the same delivery)")
+    DebugMsg("Courier dispatched " + _tag + ", handle " + _handle)
     Return true
 EndFunction
 
@@ -292,58 +323,78 @@ Bool Function _IsMoot(Actor akSender, String asReason)
     Return akSender == None || SeverActionsNativeExt2.Letter_DropIfMoot(akSender, asReason)
 EndFunction
 
-Bool Function _StashNextLetter(Actor akCourier)
-    {Moves the first waiting letter onto the courier in place of the one they carry. False when none waits: the
-     courier then carries nothing.}
-    StorageUtil.UnsetFormValue(akCourier, "SA_CourierSender")
-    StorageUtil.UnsetStringValue(akCourier, "SA_CourierSenderName")
-    StorageUtil.UnsetStringValue(akCourier, "SA_CourierSubject")
-    StorageUtil.UnsetStringValue(akCourier, "SA_CourierBody")
-    StorageUtil.UnsetStringValue(akCourier, "SA_CourierReason")
+String Function _NewTicket()
+    _lastTicket += 1
+    If _lastTicket <= 0
+        _lastTicket = 1
+    EndIf
+    Return _lastTicket as String
+EndFunction
+
+Function _Prepend(String keyName, String value)
+    If StorageUtil.StringListCount(self, keyName) == 0
+        StorageUtil.StringListAdd(self, keyName, value)
+    Else
+        StorageUtil.StringListInsert(self, keyName, 0, value)
+    EndIf
+EndFunction
+
+Function _LevelQueue()
+    ; Upgrade the old five-list FIFO in place. Preserve already assigned tickets.
+    Int waiting = StorageUtil.StringListCount(self, "SeverTravel_CourierQ_Body")
+    _LevelQueueList("SeverTravel_CourierQ_SenderFid", waiting, "0")
+    _LevelQueueList("SeverTravel_CourierQ_Subject", waiting, "")
+    _LevelQueueList("SeverTravel_CourierQ_Reason", waiting, "meet")
+    _LevelQueueList("SeverTravel_CourierQ_SenderName", waiting, "")
+    Int have = StorageUtil.StringListCount(self, "SeverTravel_CourierQ_Ticket")
+    While have < waiting
+        StorageUtil.StringListAdd(self, "SeverTravel_CourierQ_Ticket", _NewTicket())
+        have += 1
+    EndWhile
+    _LevelQueueList("SeverTravel_CourierQ_Ticket", waiting, "")
+EndFunction
+
+Bool Function _PopHead(String ticket)
     _LockQueue()
-    If StorageUtil.StringListCount(self, "SeverTravel_CourierQ_Body") == 0
+    If ticket == "" || StorageUtil.StringListGet(self, "SeverTravel_CourierQ_Ticket", 0) != ticket
         _UnlockQueue()
         Return false
     EndIf
-    Int fid         = StorageUtil.StringListGet(self, "SeverTravel_CourierQ_SenderFid", 0) as Int
-    String subj     = StorageUtil.StringListGet(self, "SeverTravel_CourierQ_Subject", 0)
-    String body     = StorageUtil.StringListGet(self, "SeverTravel_CourierQ_Body", 0)
-    String reason   = StorageUtil.StringListGet(self, "SeverTravel_CourierQ_Reason", 0)
-    String senderNm = StorageUtil.StringListGet(self, "SeverTravel_CourierQ_SenderName", 0)
     StorageUtil.StringListRemoveAt(self, "SeverTravel_CourierQ_SenderFid", 0)
     StorageUtil.StringListRemoveAt(self, "SeverTravel_CourierQ_Subject", 0)
     StorageUtil.StringListRemoveAt(self, "SeverTravel_CourierQ_Body", 0)
     StorageUtil.StringListRemoveAt(self, "SeverTravel_CourierQ_Reason", 0)
     StorageUtil.StringListRemoveAt(self, "SeverTravel_CourierQ_SenderName", 0)
+    StorageUtil.StringListRemoveAt(self, "SeverTravel_CourierQ_Ticket", 0)
     _UnlockQueue()
-    Actor sender = Game.GetFormEx(fid) as Actor
-    StorageUtil.SetFormValue(akCourier, "SA_CourierSender", sender)
-    StorageUtil.SetStringValue(akCourier, "SA_CourierSenderName", senderNm)
-    StorageUtil.SetStringValue(akCourier, "SA_CourierSubject", subj)
-    StorageUtil.SetStringValue(akCourier, "SA_CourierBody", body)
-    StorageUtil.SetStringValue(akCourier, "SA_CourierReason", reason)
     Return true
 EndFunction
 
-Int Function _DropMootLetters()
-    {Takes the letters nobody needs any more out of the queue and returns how many still wait. Only _DispatchFirstLetter
-     calls this, while no courier is out: other calls then only append, so an index stays its letter's.}
-    Int i = 0
-    While i < StorageUtil.StringListCount(self, "SeverTravel_CourierQ_Body")
-        String reason = StorageUtil.StringListGet(self, "SeverTravel_CourierQ_Reason", i)
-        If _IsMoot(Game.GetFormEx(StorageUtil.StringListGet(self, "SeverTravel_CourierQ_SenderFid", i) as Int) as Actor, reason)
-            _LockQueue()
-            StorageUtil.StringListRemoveAt(self, "SeverTravel_CourierQ_SenderFid", i)
-            StorageUtil.StringListRemoveAt(self, "SeverTravel_CourierQ_Subject", i)
-            StorageUtil.StringListRemoveAt(self, "SeverTravel_CourierQ_Body", i)
-            StorageUtil.StringListRemoveAt(self, "SeverTravel_CourierQ_Reason", i)
-            StorageUtil.StringListRemoveAt(self, "SeverTravel_CourierQ_SenderName", i)
-            _UnlockQueue()
-        Else
-            i += 1
+Bool Function _DropMootHeads()
+    While StorageUtil.StringListCount(self, "SeverTravel_CourierQ_Body") > 0
+        _LockQueue()
+        String ticket = StorageUtil.StringListGet(self, "SeverTravel_CourierQ_Ticket", 0)
+        String reason = StorageUtil.StringListGet(self, "SeverTravel_CourierQ_Reason", 0)
+        Int fid = StorageUtil.StringListGet(self, "SeverTravel_CourierQ_SenderFid", 0) as Int
+        _UnlockQueue()
+        If !_IsMoot(Game.GetFormEx(fid) as Actor, reason)
+            Return true
+        EndIf
+        If !_PopHead(ticket)
+            Return false
         EndIf
     EndWhile
-    Return i
+    Return false
+EndFunction
+
+Bool Function _StashNextLetter(Actor akCourier)
+    ; M-I-STUB 4.9.5 (courier delivery): the queue now settles from its head; an old handoff loop stops here
+    Return false
+EndFunction
+
+Int Function _DropMootLetters()
+    ; M-I-STUB 4.9.5 (courier delivery): replaced by _DropMootHeads; 0 makes an old dispatch give up
+    Return 0
 EndFunction
 
 Bool Function CourierBlockedWorldspace(Actor akPlayer)
@@ -380,7 +431,7 @@ Function QueueCourierLetter(Actor akSender, String asSubject, String asBody, Str
      delivery and the letter view needs its from-line. Subject and body are stored packed
      (Letter_PackText): a saved StorageUtil string is cut at its first line break on load, and
      the rest of a letter would come back as the next letter in the queue.
-     Letter_DeliverToCourier unpacks them.}
+     Letter_HandOff unpacks them.}
     ; The calls on the sender and the DLL come before the lock, which is held only across
     ; the list calls.
     Int senderFid = 0
@@ -397,14 +448,8 @@ Function QueueCourierLetter(Actor akSender, String asSubject, String asBody, Str
         qBody = asBody
     EndIf
     _LockQueue()
-    ; A save that cut a waiting letter loads the bodies as pieces and the four lists beside
-    ; them empty. Level those to the bodies first, or this letter's sender and title would
-    ; pair with an older piece.
-    Int waiting = StorageUtil.StringListCount(self, "SeverTravel_CourierQ_Body")
-    _LevelQueueList("SeverTravel_CourierQ_SenderFid", waiting, "0")
-    _LevelQueueList("SeverTravel_CourierQ_Subject", waiting, "")
-    _LevelQueueList("SeverTravel_CourierQ_Reason", waiting, "meet")
-    _LevelQueueList("SeverTravel_CourierQ_SenderName", waiting, "")
+    _LevelQueue()
+    StorageUtil.StringListAdd(self, "SeverTravel_CourierQ_Ticket", _NewTicket())
     StorageUtil.StringListAdd(self, "SeverTravel_CourierQ_SenderFid", senderFid as String)
     StorageUtil.StringListAdd(self, "SeverTravel_CourierQ_Subject", qSubject)
     StorageUtil.StringListAdd(self, "SeverTravel_CourierQ_Body", qBody)
@@ -414,7 +459,7 @@ Function QueueCourierLetter(Actor akSender, String asSubject, String asBody, Str
 EndFunction
 
 Function _LockQueue()
-    {Waits for the call that is changing the five queue lists, then takes its place. A call on
+    {Waits for the call that is changing the queue lists, then takes its place. A call on
      StorageUtil lets another thread into this script; the wait and the claim have no call
      between them.}
     While _courierQueueLocked
@@ -442,129 +487,126 @@ Function _LevelQueueList(String asKey, Int aiCount, String asFill)
 EndFunction
 
 Bool Function ProcessCourierQueue()
-    {The tick's poll: try to dispatch. Returns whether the loop must stay alive (letters
-     queued, or a courier en route whose staleness needs polling).}
+    ; Give the queued completion event two polls to arrive. A rejected or lost
+    ; journey must never block the queue forever, even on a save made mid-handoff.
+    If !_courierDispatching && !_handingOver && _tag != ""
+        String seen = _tag
+        Bool orphan = false
+        If _handle > 0
+            orphan = !SeverActionsNativeExt.Travel_IsActive(_handle)
+        Else
+            ; Old saves did not record a handle. Follow the actual trip instead.
+            Actor legacy = StorageUtil.GetFormValue(self, "SeverTravel_ActiveCourier") as Actor
+            orphan = !legacy || !SeverActionsNativeExt2.Travel_IsTravelingByActor(legacy)
+        EndIf
+        If orphan
+            _missed += 1
+            Actor old = StorageUtil.GetFormValue(self, "SeverTravel_ActiveCourier") as Actor
+            If _missed >= 2 && !_handingOver && seen == _tag
+                _RetryDelivery(old, "missing completion")
+            EndIf
+        Else
+            _missed = 0
+        EndIf
+    EndIf
     TryDispatchQueuedCourier()
-    Return StorageUtil.StringListCount(self, "SeverTravel_CourierQ_Body") > 0 || ActiveCourierLive()
+    Return _handingOver || _tag != "" || StorageUtil.StringListCount(self, "SeverTravel_CourierQ_Body") > 0
+EndFunction
+
+Bool Function _InReach(Actor c, Actor player)
+    Return c && player && !c.IsDead() && !c.IsDisabled() && c.Is3DLoaded() && c.GetDistance(player) <= 500.0
 EndFunction
 
 Function DeliverCourierLetter(Actor akCourier)
-    {Narrate and hand over the stashed letter and the rest of the queue, leave the courier to
-     loiter and despawn, then free the lock.}
-    If akCourier == None
+    String trip = _tag
+    Int epoch = _loadEpoch
+    Actor player = Game.GetPlayer()
+    If trip == "" || !_handingOver
         Return
     EndIf
-    ; The letter they carry may have been settled on the way: the next one takes its place.
-    While _IsMoot(StorageUtil.GetFormValue(akCourier, "SA_CourierSender") as Actor, StorageUtil.GetStringValue(akCourier, "SA_CourierReason"))
-        If !_StashNextLetter(akCourier)
-            SeverActions_TravelCore.StripTravelOverrides(akCourier)
-            SeverActionsNativeExt.Courier_Release(akCourier)
-            StorageUtil.UnsetFormValue(self, "SeverTravel_ActiveCourier")
+    If !_InReach(akCourier, player)
+        _RetryDelivery(akCourier, "out of reach")
+        Return
+    EndIf
+    SeverActions_TravelCore.StripTravelOverrides(akCourier)
+    SkyrimNetApi.RegisterPackage(akCourier, "TalkToPlayer", 100, 0, false)
+    akCourier.EvaluatePackage()
+    ; A raise request may have been resolved on the way. Leave quietly if all are obsolete.
+    If !_DropMootHeads()
+        _RetryDelivery(akCourier, "no pending letters")
+        Return
+    EndIf
+    ; Play the existing gesture before the atomic grant. No success story yet.
+    SeverActions_ModuleBase.CallBool("items", "courierGiveIdle", akCourier, player, "")
+    If epoch != _loadEpoch || trip != _tag || !_handingOver
+        Return
+    EndIf
+    Int delivered = 0
+    String firstSender = ""
+    Bool retry = false
+    ; Bound a bundle to the current queue. Mail arriving during the handoff waits.
+    Int left = StorageUtil.StringListCount(self, "SeverTravel_CourierQ_Body")
+    While left > 0 && !retry
+        _LockQueue()
+        String ticket = StorageUtil.StringListGet(self, "SeverTravel_CourierQ_Ticket", 0)
+        Int fid = StorageUtil.StringListGet(self, "SeverTravel_CourierQ_SenderFid", 0) as Int
+        String subj = StorageUtil.StringListGet(self, "SeverTravel_CourierQ_Subject", 0)
+        String body = StorageUtil.StringListGet(self, "SeverTravel_CourierQ_Body", 0)
+        String reason = StorageUtil.StringListGet(self, "SeverTravel_CourierQ_Reason", 0)
+        String senderName = StorageUtil.StringListGet(self, "SeverTravel_CourierQ_SenderName", 0)
+        _UnlockQueue()
+        Actor writer = Game.GetFormEx(fid) as Actor
+        Bool moot = _IsMoot(writer, reason)
+        Int result = 0
+        If !moot && _InReach(akCourier, player)
+            If epoch != _loadEpoch || trip != _tag || !_handingOver
+                Return
+            EndIf
+            result = SeverActionsNativeExt2.Letter_HandOff(ticket as Int, writer, akCourier, subj, body, reason, senderName)
+        EndIf
+        If epoch != _loadEpoch || trip != _tag || !_handingOver
             Return
         EndIf
-    EndWhile
-    Actor player = Game.GetPlayer()
-    Actor sender = StorageUtil.GetFormValue(akCourier, "SA_CourierSender") as Actor
-    String subj = StorageUtil.GetStringValue(akCourier, "SA_CourierSubject")
-    String body = StorageUtil.GetStringValue(akCourier, "SA_CourierBody")
-    String reason = StorageUtil.GetStringValue(akCourier, "SA_CourierReason")
-    ; The sender's name as queued: the sender ref can be gone by now (an applicant out of memory).
-    String senderSnap = StorageUtil.GetStringValue(akCourier, "SA_CourierSenderName")
-
-    ; Into the courier's pack, so they can hand it over with the give animation.
-    Form note = None
-    If body != ""
-        note = SeverActionsNativeExt.Letter_DeliverToCourier(sender, akCourier, subj, body, reason, senderSnap)
-    EndIf
-
-    ; End the travel package and force SkyrimNet's TalkToPlayer package (as SkyrimNet does
-    ; for live dialogue): the courier closes the last gap and holds to speak instead of
-    ; stopping short.
-    ; The travel LinkedRef stays: the loiter below re-anchors on the same _TravelKW() link.
-    SeverActions_TravelCore.StripTravelOverrides(akCourier)
-    If player != None
-        SkyrimNetApi.RegisterPackage(akCourier, "TalkToPlayer", 100, 0, false)
-        akCourier.EvaluatePackage()
-    EndIf
-
-    ; SkyrimNet turns this narration into the courier's line.
-    If player != None
-        String senderName = senderSnap
-        If sender != None
-            senderName = sender.GetDisplayName()
-        EndIf
-        ; Ransom letters are keyed by the CAPTIVE, so the sender is the victim: the answer comes
-        ; from their hold's court, or their people, never "from" the victim.
-        If reason == "ransom" && sender != None
-            String ransomHold = SeverActionsNativeExt.Hold_GetHoldName(sender)
-            If ransomHold != ""
-                senderName = "the court of " + ransomHold + ", concerning " + sender.GetDisplayName()
-            Else
-                senderName = sender.GetDisplayName() + "'s people"
+        If moot || result == 1 || result == 2 || result == 3
+            If result == 1
+                delivered += 1
+                If delivered == 1
+                    firstSender = _SenderLabel(writer, senderName, reason)
+                EndIf
             EndIf
-        ElseIf reason == "ransom" && senderName != ""
-            senderName = senderName + "'s people"
+            retry = !_PopHead(ticket)
+        Else
+            retry = true
         EndIf
-        ; The courier carries the whole queue; say so.
-        Int pendingExtra = StorageUtil.StringListCount(self, "SeverTravel_CourierQ_Body")
+        left -= 1
+    EndWhile
+    If epoch != _loadEpoch || trip != _tag || !_handingOver
+        Return
+    EndIf
+    If delivered > 0
+        Float dispatched = StorageUtil.GetFloatValue(self, "SeverTravel_ActiveCourierGT", Utility.GetCurrentGameTime())
+        StorageUtil.SetFloatValue(self, "SeverTravel_LastCourierGT", dispatched)
         String letterWord = "a sealed letter"
-        If pendingExtra > 0
+        If delivered > 1
             letterWord = "a small bundle of letters, the topmost"
+            Debug.Notification(SeverActionsNativeExt2.Native_L10nFmt("travel.courierHandsYouLetters", ("" + delivered)))
+        Else
+            Debug.Notification(SeverActionsNativeExt2.Native_L10n("travel.courierHandsYouLetter"))
         EndIf
-        String narration = "*A courier catches up to " + player.GetDisplayName() + ", a little out of breath, and holds out " + letterWord
-        If senderName != ""
-            narration += " from " + senderName
+        String narration = "*A courier catches up to " + player.GetDisplayName() + " and hands over " + letterWord
+        If firstSender != ""
+            narration += " from " + firstSender
         EndIf
-        narration += ". They explain they were paid to put it into " + player.GetDisplayName() + "'s own hands, and urge them to read it before long.*"
-        SkyrimNetApi.DirectNarration(narration, akCourier, player)
+        SkyrimNetApi.DirectNarration(narration + ".*", akCourier, player)
     EndIf
-
-    ; Give the courier a moment to close in and turn, then hand the note over by FORM
-    ; (it is runtime-retitled, so a name lookup would miss it).
-    Utility.Wait(2.5)
-    If note != None && player != None
-        ; The items provider's giveItemForm (give animation + SkyrimNet event) takes the FormID
-        ; as signed-decimal text; false without the items module, so hand it over directly.
-        ; No items type is named here (N2).
-        If !SeverActions_ModuleBase.CallBool("items", "giveItemForm", akCourier, player, "" + (note.GetFormID() as Int), 1.0)
-            akCourier.RemoveItem(note, 1, false, player)
-        EndIf
+    If epoch != _loadEpoch || trip != _tag || !_handingOver
+        Return
     EndIf
-
-    ; Hand over the rest of the queue silently, each as a real note.
-    Int extraDelivered = 0
-    While StorageUtil.StringListCount(self, "SeverTravel_CourierQ_Body") > 0
-        _LockQueue()
-        Actor qSnd = Game.GetFormEx(StorageUtil.StringListGet(self, "SeverTravel_CourierQ_SenderFid", 0) as Int) as Actor
-        String qSubj   = StorageUtil.StringListGet(self, "SeverTravel_CourierQ_Subject", 0)
-        String qBody   = StorageUtil.StringListGet(self, "SeverTravel_CourierQ_Body", 0)
-        String qReason = StorageUtil.StringListGet(self, "SeverTravel_CourierQ_Reason", 0)
-        String qName   = StorageUtil.StringListGet(self, "SeverTravel_CourierQ_SenderName", 0)
-        StorageUtil.StringListRemoveAt(self, "SeverTravel_CourierQ_SenderFid", 0)
-        StorageUtil.StringListRemoveAt(self, "SeverTravel_CourierQ_Subject", 0)
-        StorageUtil.StringListRemoveAt(self, "SeverTravel_CourierQ_Body", 0)
-        StorageUtil.StringListRemoveAt(self, "SeverTravel_CourierQ_Reason", 0)
-        StorageUtil.StringListRemoveAt(self, "SeverTravel_CourierQ_SenderName", 0)
-        _UnlockQueue()
-        If qBody != "" && !_IsMoot(qSnd, qReason)
-            If qName == "" && qSnd != None
-                qName = qSnd.GetDisplayName()
-            EndIf
-            ; None also for a piece of a letter a save cut: it rejoined the letter before it.
-            Form qNote = SeverActionsNativeExt.Letter_DeliverToCourier(qSnd, akCourier, qSubj, qBody, qReason, qName)
-            If qNote != None && player != None
-                akCourier.RemoveItem(qNote, 1, true, player)
-                extraDelivered += 1
-            EndIf
-        EndIf
-    EndWhile
-
-    If extraDelivered > 0
-        Debug.Notification(SeverActionsNativeExt2.Native_L10nFmt("travel.courierHandsYouLetters", ("" + (extraDelivered + 1))))
-    Else
-        Debug.Notification(SeverActionsNativeExt2.Native_L10n("travel.courierHandsYouLetter"))
+    If retry
+        _RetryDelivery(akCourier, "handoff unconfirmed")
+        Return
     EndIf
-
+    _retry = false
     ; Loiter around the player: CourierLoiter sandboxes around the _TravelKW() linked ref,
     ; so pointing it at the player keeps the courier near them. Link and add the sandbox
     ; BEFORE dropping the talk package so there is no default-AI gap.
@@ -583,18 +625,30 @@ Function DeliverCourierLetter(Actor akCourier)
     EndIf
     akCourier.EvaluatePackage()
 
-    ; Clear the stash: the same courier carries the next letter.
-    StorageUtil.UnsetFormValue(akCourier, "SA_CourierSender")
-    StorageUtil.UnsetStringValue(akCourier, "SA_CourierSenderName")
-    StorageUtil.UnsetStringValue(akCourier, "SA_CourierSubject")
-    StorageUtil.UnsetStringValue(akCourier, "SA_CourierBody")
-    StorageUtil.UnsetStringValue(akCourier, "SA_CourierReason")
-
     ; CourierManager's linger: despawn once 2 game hours have passed and the player has left
     ; the cell, or at 8 hours regardless.
     SeverActionsNativeExt.Courier_Release(akCourier)
 
-    ; Free the single-courier lock last: the next dispatch reuses this actor, so a dispatch let
-    ; in before the clear above would lose its letter to it and have its courier set to despawn.
     StorageUtil.UnsetFormValue(self, "SeverTravel_ActiveCourier")
+    _tag = ""
+    _handle = 0
+    _handingOver = false
+EndFunction
+
+String Function _SenderLabel(Actor writer, String snapshot, String reason)
+    If writer
+        snapshot = writer.GetDisplayName()
+    EndIf
+    If reason == "ransom"
+        If writer
+            String holdName = SeverActionsNativeExt.Hold_GetHoldName(writer)
+            If holdName != ""
+                Return "the court of " + holdName + ", concerning " + snapshot
+            EndIf
+        EndIf
+        If snapshot != ""
+            Return snapshot + "'s people"
+        EndIf
+    EndIf
+    Return snapshot
 EndFunction

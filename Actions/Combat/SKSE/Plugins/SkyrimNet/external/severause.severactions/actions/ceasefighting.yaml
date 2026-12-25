@@ -1,6 +1,11 @@
 customCategory: combat
 name: CeaseFighting
 description: "Use when the speaker, in a real fight, wants it stopped and calls it off in this line: a misunderstanding, or someone they will not kill. The speaker and the opponent they name stand down, with their group nearby, and stay down unless attacked. Never to keep fighting or to attack; demanding that the other side surrender is words. Ending a fist-fight is Brawl."
+version: 2
+label: call off the fight
+summary: "Call off the real fight the speaker is in: both sides stand down."
+category: combat
+risk: normal
 questEditorId: SeverActions
 scriptName: SeverActions_Combat
 executionFunctionName: CeaseFire_Execute
@@ -10,6 +15,9 @@ parameterMapping:
     description: the actor calling the truce
   - type: dynamic
     name: opponent
+    slot: opponent
+    kind: actor
+    infer: true
     description: "who the speaker is fighting: exact name as listed in Nearby Actors, or the player's name"
 enabled: true
 defaultPriority: 8

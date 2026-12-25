@@ -1,6 +1,11 @@
 customCategory: items
 name: DropItem
 description: "Use when the speaker puts things down on the ground in this line, from their pack or off their body: dropping their weapons as they surrender, setting down a load, shedding their armor because they were told to. One call can drop several. Not for handing something to someone (GiveItem), and not for a promise to drop something later."
+version: 2
+label: drop items
+summary: "Put things from the speaker's pack or body down on the ground now."
+category: items
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Loot
 executionFunctionName: DropItem_Execute
@@ -10,9 +15,15 @@ parameterMapping:
     description: the actor putting the items down
   - type: dynamic
     name: item
+    slot: items
+    kind: text
     description: "what to drop: items as named in the speaker's inventory, several comma-separated, each with an optional count before it (e.g. 'Iron Sword, 3 Iron Arrow'); or a group word: 'weapons' (every weapon, arrow and shield they carry), 'shield', or 'armor' (everything they wear), which mix with names (e.g. 'weapons, Iron Helmet')"
   - type: dynamic
     name: count
+    slot: quantity
+    kind: number
+    min: 1
+    max: 999
     description: "how many, a whole number, 1 or more; with several items, put 1 here and each item's count before its name"
     optional: true
     default: 1

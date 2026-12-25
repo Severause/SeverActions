@@ -1,6 +1,11 @@
 customCategory: employment
 name: NegotiateTerms
 description: "Use when {{ player.name }} answers the speaker's request for better terms with a counter-offer (less than asked, or splitting the difference) and the speaker accepts it in this exchange. They get about half of what they asked, stop pressing, and goodwill rises a little. Not for a flat yes (GrantRetainerRaise), a no, or let-me-think-about-it, and never to open a negotiation they did not start."
+version: 2
+label: accept the counter-offer
+summary: "Accept the player's smaller counter-offer to the speaker's request for better terms."
+category: economy
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Enterprises
 executionFunctionName: NegotiateTerms

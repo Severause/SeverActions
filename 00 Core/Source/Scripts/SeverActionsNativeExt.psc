@@ -1088,7 +1088,10 @@ Function Brawl_End(Actor actor, Int reason) Global Native
    7 = CalledOff (cheating / interference between the player and a companion, or two
        companions: it ends there, never as a real fight)
  No-op outside a brawl. Fires SeverBrawl_Ended (sender = the actor, numArg = the
- reason); read the outcome with the Brawl_GetLast* natives.}
+ reason, strArg = signed decimal fighterA|fighterB|winner|loser|session). Read the
+ event's own fields when several fights may overlap. Native-only reason 8 is an
+ NPC equipment conflict with no winner or loser. Reason 9 is a player equipment
+ forfeit. NPC forfeits by request (2) are ignored during the first five seconds.}
 
 Bool Function Brawl_IsActive(Actor a) Global Native
 {True iff `a` is in an active brawl.}
@@ -1106,7 +1109,7 @@ Function Brawl_SetBrawlerCS(CombatStyle cs) Global Native
 
 Actor Function Brawl_GetLastWinner() Global Native
 {Winner of the last brawl to end this session (set by Brawl_End). None before
- any brawl and after an Abort. A WalkedAway, BrokenToCombat or CalledOff end has no
+ any brawl and after an Abort or NPC equipment conflict. A WalkedAway, BrokenToCombat or CalledOff end has no
  real loser, so participant A fills winner and B loser.}
 
 Actor Function Brawl_GetLastLoser() Global Native
@@ -1651,3 +1654,11 @@ Actor Function Courier_Spawn(Actor akTarget, Float afDistance) Global Native
 
 Function Courier_Release(Actor akCourier) Global Native
 {Let a delivered courier sandbox in place; he is put away once the player leaves that cell (with a long backstop TTL).}
+
+; Captives. A name may be "#<FormID>" (decimal) to mean one actor exactly: a band can share one name.
+Bool Function Native_Kidnap_HandsFull(Actor holder) Global Native
+{True while this actor cannot restrain anyone else: fetching or marching a captive, or leading as many as one can.}
+Actor Function Native_Kidnap_FindToRestrain(Actor speaker, String name) Global Native
+{Who RestrainNPC means: among same-named people near the speaker, one still free, the nearest first.}
+Actor Function Native_Kidnap_FindCaptive(Actor speaker, String name) Global Native
+{The captive a verb means: one the speaker leads, then one they took, then the nearest. An empty name matches any.}

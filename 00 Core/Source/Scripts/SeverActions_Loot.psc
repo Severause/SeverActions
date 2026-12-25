@@ -50,6 +50,7 @@ Int Property BookReadMode = 0 Auto Hidden
 Idle Property IdleGive Auto
 Idle Property IdleTake Auto
 Idle Property IdlePickUpItem Auto
+; Unused: the ESP fills it with a furniture idle no container accepts (_SearchIdle picks the right one).
 Idle Property IdleSearchingChest Auto
 Idle Property IdleLootBody Auto
 Idle Property IdleForceDefaultState Auto
@@ -78,6 +79,8 @@ load and new game by SeverActions_Mod_Items stage 0.}
     If BookReader != None
         ChronoArm(BookReadingUpdateInterval)
     EndIf
+    ClearTransferredDocument()
+    ClearDocumentInspection()
     RegisterForModEvent("SeverActions_DiaryEntrySelected", "OnDiaryEntrySelected")
     RegisterForModEvent("SeverActions_DiaryCancelled", "OnDiaryCancelled")
     ; Sent by the native CombatSpoilsScanner; no other script on the quest may register this name.
@@ -238,45 +241,62 @@ Function PickUpItem_Execute(Actor akActor, String itemType)
 EndFunction
 
 ; =============================================================================
-; ACTION: LootContainer - loot a nearby container by name
+; ACTION: LootContainer - resolve once, then retain the same reference
 ; =============================================================================
 
-Bool Function LootContainer_IsEligible(Actor akActor, String containerName) Global
-{Check if actor can loot a nearby container matching the given name.}
-    if !akActor || akActor.IsDead() || akActor.IsInCombat() || containerName == ""
-        return false
-    endif
-
-    return SeverActionsNative.FindNearbyContainer(akActor, containerName, 1000.0) != None
+Bool Function LootContainer_IsEligible(Actor akActor, String containerName, String containerRefID = "") Global
+    ObjectReference[] matches = SeverActionsNativeExt2.Container_Candidates(akActor, containerName, containerRefID)
+    return matches && matches.Length == 1
 EndFunction
 
-Function LootContainer_Execute(Actor akActor, String containerName, String itemsToTake)
-{Loot a nearby container by name. itemsToTake can be "all", "valuables", "gold", or comma-separated item names.}
+ObjectReference Function _ResolveContainerTarget(Actor akActor, String containerName, String containerRefID)
+    ObjectReference[] matches = SeverActionsNativeExt2.Container_Candidates(akActor, containerName, containerRefID)
+    if StringUtil.Find(containerName, "0x") == 0
+        ; SkyrimNet 1.5 names the container by its ID, which is nothing to say aloud.
+        containerName = "container"
+    endif
+    if !matches || matches.Length == 0
+        SkyrimNetApi.RegisterEvent("container_not_found", akActor.GetDisplayName() + " couldn't locate that " + containerName + " nearby. Check the current Nearby Objects before trying again.", akActor, None)
+    elseif matches.Length > 1
+        SkyrimNetApi.RegisterEvent("container_not_found", "Several nearby containers match " + containerName + ". Clarify which one by location, then use its containerRefID from Nearby Objects.", akActor, None)
+    else
+        return matches[0]
+    endif
+    return None
+EndFunction
+
+String Function _NearestContainerID(Actor akActor, String containerName)
+    {For the Actions page, which sends only a name: among several matches, the nearest.}
+    ObjectReference[] matches = SeverActionsNativeExt2.Container_Candidates(akActor, containerName, "")
+    if matches && matches.Length > 1
+        return SeverActionsNativeExt2.Container_Identity(akActor, matches[0], false, false)
+    endif
+    return ""
+EndFunction
+
+Bool Function _ContainerReady(Actor akActor, ObjectReference akContainer, String displayName, Bool requireOpen)
+    if SeverActionsNativeExt2.Container_Identity(akActor, akContainer, true, requireOpen) != ""
+        return true
+    endif
+    SkyrimNetApi.RegisterEvent("container_unreachable", akActor.GetDisplayName() + " can no longer access " + displayName, akActor, None)
+    return false
+EndFunction
+
+Function LootContainer_Execute(Actor akActor, String containerName, String itemsToTake, String containerRefID = "")
     if !akActor || containerName == ""
         return
     endif
-
-    ObjectReference akContainer = SeverActionsNative.FindNearbyContainer(akActor, containerName, 1000.0)
+    ObjectReference akContainer = _ResolveContainerTarget(akActor, containerName, containerRefID)
     if !akContainer
-        SkyrimNetApi.RegisterEvent("container_not_found", akActor.GetDisplayName() + " couldn't find a " + containerName + " nearby", akActor, None)
         return
     endif
-
-    String displayName = akContainer.GetBaseObject().GetName()
-
-    ; A locked container gets one pick attempt; a key-only lock or a failed pick ends the action.
-    if akContainer.IsLocked()
-        if !WalkToReference(akActor, akContainer)
-            SkyrimNetApi.RegisterEvent("container_unreachable", akActor.GetDisplayName() + " couldn't reach " + displayName, akActor, None)
-            return
-        endif
-        if !TryPickLock(akActor, akContainer, displayName)
-            return
-        endif
+    String targetID = SeverActionsNativeExt2.Container_Identity(akActor, akContainer, false, false)
+    if targetID == ""
+        return
     endif
-
+    String displayName = akContainer.GetBaseObject().GetName() + " [containerRefID: " + targetID + "]"
     Debug.Trace("[SeverActions_Loot] " + akActor.GetDisplayName() + " looting container: " + displayName)
-    LootRef_Helper(akActor, akContainer, IdleSearchingChest, 2.5, displayName, "container", "took", itemsToTake)
+    LootRef_Helper(akActor, akContainer, None, 2.5, displayName, "container", "took", itemsToTake)
 EndFunction
 
 Bool Function TryPickLock(Actor akActor, ObjectReference akContainer, String displayName)
@@ -295,6 +315,16 @@ Bool Function TryPickLock(Actor akActor, ObjectReference akContainer, String dis
         PlayAnimationAndWait(akActor, lockIdle, 3.0)
         ResetToDefaultIdle(akActor)
         Utility.Wait(0.2)
+    endif
+    if !_ContainerReady(akActor, akContainer, displayName, false)
+        return false
+    endif
+    if !akContainer.IsLocked()
+        return true
+    endif
+    if akContainer.GetLockLevel() != lockLevel
+        SkyrimNetApi.RegisterEvent("container_locked", "The lock on " + displayName + " has changed.", akActor, None)
+        return false
     endif
     Int skill = akActor.GetAV("Lockpicking") as Int
     Int chance = 30 + skill - lockLevel
@@ -318,20 +348,24 @@ EndFunction
 ; ACTIONS: SearchContainer / SearchCorpse - reveal the contents, take nothing
 ; =============================================================================
 
-Function SearchContainer_Execute(Actor akActor, String containerName)
-    {Walk over, rummage, and describe what is inside as an event, so the LLM can
-     pick what to take with a follow-up loot call.}
+Function SearchContainer_Execute(Actor akActor, String containerName, String containerRefID = "")
     if !akActor || containerName == ""
         return
     endif
-    ObjectReference akContainer = SeverActionsNative.FindNearbyContainer(akActor, containerName, 1000.0)
+    ObjectReference akContainer = _ResolveContainerTarget(akActor, containerName, containerRefID)
     if !akContainer
-        SkyrimNetApi.RegisterEvent("container_not_found", akActor.GetDisplayName() + " couldn't find a " + containerName + " nearby", akActor, None)
         return
     endif
-    String displayName = akContainer.GetBaseObject().GetName()
+    String targetID = SeverActionsNativeExt2.Container_Identity(akActor, akContainer, false, false)
+    if targetID == ""
+        return
+    endif
+    String displayName = akContainer.GetBaseObject().GetName() + " [containerRefID: " + targetID + "]"
     if !WalkToReference(akActor, akContainer)
         SkyrimNetApi.RegisterEvent("container_unreachable", akActor.GetDisplayName() + " couldn't reach " + displayName, akActor, None)
+        return
+    endif
+    if !_ContainerReady(akActor, akContainer, displayName, false)
         return
     endif
     if akContainer.IsLocked()
@@ -339,10 +373,11 @@ Function SearchContainer_Execute(Actor akActor, String containerName)
             return
         endif
     endif
-    if IdleSearchingChest
-        PlayAnimationAndWait(akActor, IdleSearchingChest, 2.5)
-    endif
+    PlayAnimationAndWait(akActor, _SearchIdle(akActor, akContainer), 2.5)
     ResetToDefaultIdle(akActor)
+    if !_ContainerReady(akActor, akContainer, displayName, true)
+        return
+    endif
     _FireSearchEvent(akActor, akContainer, displayName, "container_searched", "searches")
 EndFunction
 
@@ -460,6 +495,15 @@ Function LootRef_Helper(Actor akActor, ObjectReference akTarget, Idle anim, Floa
     endif
 
     if WalkToReference(akActor, akTarget)
+        if kind == "container"
+            if !_ContainerReady(akActor, akTarget, displayName, false)
+                return
+            endif
+            if akTarget.IsLocked() && !TryPickLock(akActor, akTarget, displayName)
+                return
+            endif
+            anim = _SearchIdle(akActor, akTarget)
+        endif
         if anim
             PlayAnimationAndWait(akActor, anim, animDuration)
         endif
@@ -467,6 +511,9 @@ Function LootRef_Helper(Actor akActor, ObjectReference akTarget, Idle anim, Floa
         ResetToDefaultIdle(akActor)
         Utility.Wait(0.2)
 
+        if kind == "container" && !_ContainerReady(akActor, akTarget, displayName, true)
+            return
+        endif
         int itemsTaken = ProcessLootList(akActor, akTarget, itemsToTake)
         String desc = SeverActionsNative.GetLastLootDescription()
 
@@ -538,6 +585,13 @@ Function _GiveItem(Actor akActor, Actor akTarget, String itemName, Int aiCount, 
     String giverName = akActor.GetDisplayName()
 
     String plan = SeverActionsNativeExt2.ItemList_Plan(akActor, akTarget, itemName, aiCount, 0, True, True)
+    If aiCount == 1 && SeverActionsNativeExt2.Json_ArrayCount(plan, "/lines") == 0
+        plan = RetrySingleItemPlan(akActor, akTarget, itemName, True, plan)
+        If plan == "ambiguous"
+            SkyrimNetApi.RegisterEvent("item_give_failed", "More than one item matches the requested name. Ask which one before moving anything.", akActor, akTarget)
+            Return
+        EndIf
+    EndIf
     String missing = SeverActionsNativeExt2.Json_GetString(plan, "/missing")
     Int count = SeverActionsNativeExt2.Json_ArrayCount(plan, "/lines")
     if count <= 0
@@ -602,6 +656,9 @@ Function _GiveItem(Actor akActor, Actor akTarget, String itemName, Int aiCount, 
                         Int moved = SeverActionsNativeExt2.ItemList_HandOver(akActor, taker, items[j], n, True)
                         if moved > 0
                             gave[j] = SeverActions_ModuleBase.CountLabel(moved, nm)
+                            If items[j] as Book
+                                NoteDocumentTransfer(akActor, taker, items[j], nm)
+                            EndIf
                             movedAny += moved
                             goldValue += GetFormValue(items[j]) * moved
                         endif
@@ -703,6 +760,7 @@ Function GiveItemForm_Execute(Actor akActor, Actor akTarget, Form akItem, Int ai
     endif
     if transferred > 0
         akActor.RemoveItem(akItem, transferred, false, akTarget)
+        NoteDocumentTransfer(akActor, akTarget, akItem, akItem.GetName())
     endif
     ResetToDefaultIdle(akActor)
 EndFunction
@@ -743,6 +801,7 @@ Event OnLetterWritten(String eventName, String strArg, Float numArg, Form sender
         GiveItemForm_Execute(writer, reader, note, 1)
     Else
         writer.RemoveItem(note, 1, reader != Game.GetPlayer(), reader)
+        NoteDocumentTransfer(writer, reader, note, note.GetName())
     EndIf
 EndEvent
 
@@ -795,6 +854,13 @@ Function TakeItem_Execute(Actor akSpeaker, Actor akTarget, String itemName, Int 
     String targetName = akTarget.GetDisplayName()
 
     String plan = SeverActionsNativeExt2.ItemList_Plan(akTarget, akSpeaker, itemName, aiCount, 0, False, True)
+    If aiCount == 1 && SeverActionsNativeExt2.Json_ArrayCount(plan, "/lines") == 0
+        plan = RetrySingleItemPlan(akTarget, akSpeaker, itemName, False, plan)
+        If plan == "ambiguous"
+            SkyrimNetApi.RegisterEvent("take_item_failed", "More than one item matches the requested name. Ask which one before moving anything.", akSpeaker, akTarget)
+            Return
+        EndIf
+    EndIf
     String missing = SeverActionsNativeExt2.Json_GetString(plan, "/missing")
     Int count = SeverActionsNativeExt2.Json_ArrayCount(plan, "/lines")
     if count <= 0
@@ -839,6 +905,9 @@ Function TakeItem_Execute(Actor akSpeaker, Actor akTarget, String itemName, Int 
                 Int transferred = SeverActionsNativeExt2.ItemList_HandOver(akTarget, akSpeaker, items[i], n, False)
                 if transferred > 0
                     took[i] = SeverActions_ModuleBase.CountLabel(transferred, nm)
+                    If items[i] as Book
+                        NoteDocumentTransfer(akTarget, akSpeaker, items[i], nm)
+                    EndIf
                     noted[i] = nm
                     if transferred > 1
                         noted[i] = nm + " (" + transferred + ")"
@@ -1197,13 +1266,17 @@ Function _ConsumeItem(Actor akActor, Form itemForm, Bool abFromInventoryPage)
     endif
 
     ; EquipItem consumes it: effects applied, item removed (an ingredient also teaches its first effect)
+    ; Reserve this equip before it can fire. Our ateFood verb owns exactly this meal.
+    if animate && isFood
+        SeverActionsNativeExt2.Survival_ExpectUse(akActor, itemForm)
+    endif
     akActor.EquipItem(itemForm, false, true)
 
     if potionForm
         if isFood
             ; Survival owns hunger; it hears the meal through its verb
             SeverActionsNativeExt2.Verb_Send("survival", "ateFood", "||" + itemForm.GetFormID(), akActor)
-            SkyrimNetApi.RegisterEvent("item_consumed", akActor.GetDisplayName() + " ate " + actualItemName, akActor, None)
+            SkyrimNetApi.RegisterEvent("item_consumed", SeverActionsNativeExt2.Survival_MealText("ate", actualItemName, akActor.GetDisplayName(), "", 0), akActor, None)
         elseif potionForm.IsPoison()
             SkyrimNetApi.RegisterEvent("item_consumed", akActor.GetDisplayName() + " drank " + actualItemName + " - and it was poison", akActor, None)
         else
@@ -1307,6 +1380,11 @@ caller: ReadBook_Execute does the same reclaim.}
     return bookForm != None
 EndFunction
 
+Bool Function _IsBookTitle(Actor holder, Form bookForm, String title)
+{True when title is the book's whole title, the record's or the holder's copy's own, ignoring case.}
+    Return bookForm.GetName() == title || SeverActionsNativeExt2.GetCustomItemName(holder, bookForm) == title
+EndFunction
+
 Function ReadBook_Execute(Actor akActor, String bookName)
 {Enter reading mode: the book text goes to StorageUtil for the reading prompt,
 which shapes the NPC's next lines, and OnChronoTick_Loot nudges them to keep
@@ -1334,10 +1412,17 @@ going. A diary opens the diary viewer instead when the interface is available.}
     Form bookForm = None
     Bool borrowed = false
     if bookName != ""
+        Actor lender = Game.GetPlayer()
         bookForm = SeverActionsNative.FindBookInInventory(akActor, bookName)
-        if !bookForm
-            bookForm = SeverActionsNative.FindBookInInventory(Game.GetPlayer(), bookName)
-            borrowed = bookForm != None
+        if !bookForm || !_IsBookTitle(akActor, bookForm, bookName)
+            ; The player's book of exactly this title wins over a longer title in the reader's own pack.
+            Form lent = SeverActionsNative.FindBookInInventory(lender, bookName)
+            if lent && (!bookForm || _IsBookTitle(lender, lent, bookName))
+                bookForm = lent
+                borrowed = true
+            elseif bookForm
+                bookForm = SeverActionsNative.FindBookInInventory(akActor, bookName)   ; the last find decides whose text is read
+            endif
         endif
     endif
 
@@ -1641,6 +1726,23 @@ EndEvent
 ; ANIMATION HELPERS (Non-Global to access properties)
 ; =============================================================================
 
+Idle Function _SearchIdle(Actor akActor, ObjectReference akContainer)
+    {Turns them to the container and returns the idle that fits it: kneeling at a chest, a sack or anything low,
+     standing at what is waist-high. None for someone seated or mounted.}
+    if akActor.GetSitState() != 0 || akActor.IsOnMount()
+        return None
+    endif
+    akActor.SetAngle(0.0, 0.0, akActor.GetAngleZ() + akActor.GetHeadingAngle(akContainer))
+    ; By model, not name, so it holds in every language. A boss chest is taller than a barrel, and a sack's
+    ; origin sits mid-mesh, so height alone would have both searched standing.
+    String model = akContainer.GetBaseObject().GetWorldModelPath()
+    Bool low = StringUtil.Find(model, "chest") >= 0 || StringUtil.Find(model, "sack") >= 0
+    if !low && akContainer.GetPositionZ() + akContainer.GetHeight() - akActor.GetPositionZ() >= 70.0
+        return Game.GetFormFromFile(0x0006FF0F, "Skyrim.esm") as Idle   ; IdleSearchingTable
+    endif
+    return Game.GetFormFromFile(0x0006FF14, "Skyrim.esm") as Idle       ; IdleSearchingChest
+EndFunction
+
 Function PlayAnimationAndWait(Actor akActor, Idle akIdle, float waitTime = 2.0)
     if !akActor || !akIdle
         return
@@ -1722,7 +1824,7 @@ Event OnVerb_Items(String eventName, String strArg, Float numArg, Form sender)
 
     ElseIf actionId == "searchContainer"
         ; strParam = container name - reveal-only, no take.
-        SearchContainer_Execute(target, strParam)
+        SearchContainer_Execute(target, strParam, _NearestContainerID(target, strParam))
 
     ElseIf actionId == "lootCorpse"
         ; strParam = corpse name; str2Param ('detail') = items to take.
@@ -1737,7 +1839,7 @@ Event OnVerb_Items(String eventName, String strArg, Float numArg, Form sender)
         If contTake == ""
             contTake = "everything"
         EndIf
-        LootContainer_Execute(target, strParam, contTake)
+        LootContainer_Execute(target, strParam, contTake, _NearestContainerID(target, strParam))
 
     ElseIf actionId == "pickUpItem"
         PickUpItem_Execute(target, strParam)
@@ -1857,3 +1959,332 @@ Event OnVerb_Items(String eventName, String strArg, Float numArg, Form sender)
     SeverActionsNative.Magelight_RefreshPage("world")
     SeverActionsNative.Magelight_RefreshPage("enterprises")
 EndEvent
+
+; Only the most recently passed paper is in focus.
+; This slot is independent of BookReader and never starts recitation or narration.
+Function ClearTransferredDocument()
+    SeverActionsNativeExt2.Chrono_Cancel("SeverActions_TransferredDocumentExpiry")
+    UnregisterForModEvent("SeverActions_TransferredDocumentExpiry")
+    Actor reader = StorageUtil.GetFormValue(Self, "SeverActions_TransferPreview_Reader") as Actor
+    If reader
+        StorageUtil.UnsetStringValue(reader, "SeverActions_TransferPreview_Paper")
+        StorageUtil.UnsetStringValue(reader, "SeverActions_TransferPreview_Title")
+    EndIf
+    StorageUtil.UnsetFormValue(Self, "SeverActions_TransferPreview_Reader")
+    StorageUtil.UnsetFloatValue(Self, "SeverActions_TransferPreview_Deadline")
+EndFunction
+
+Function NoteDocumentTransfer(Actor giver, Actor reader, Form paper, String title)
+    If !reader || !(paper as Book)
+        Return
+    EndIf
+    If reader == Game.GetPlayer()
+        If StorageUtil.GetFormValue(Self, "SeverActions_TransferPreview_Reader") == giver
+            ClearTransferredDocument()
+        EndIf
+        Return
+    EndIf
+    If reader.IsDead() || reader.GetItemCount(paper) <= 0
+        Return
+    EndIf
+    ; Skip diaries and ambiguous stacks. Prime quest alias resolution only for the handed copy.
+    ClearTransferredDocument()
+    If title == "" || SeverActionsNative.StringContains(title, "'s Diary") || reader.GetItemCount(paper) > 1
+        Return
+    EndIf
+    Form found = SeverActionsNative.FindBookInInventory(reader, title)
+    If found != paper
+        Return
+    EndIf
+    String shown = SeverActionsNativeExt2.GetCustomItemName(reader, paper)
+    If shown != ""
+        title = shown
+    EndIf
+    If SeverActionsNative.StringContains(title, "'s Diary")
+        Return
+    EndIf
+    String body = SeverActionsNativeExt2.Book_TextPart(paper, 0)
+    If body == ""
+        Return
+    EndIf
+    ; The body is already packed for StorageUtil. Keep the title separate so
+    ; concatenation cannot cut a full-size part. Publish body last.
+    StorageUtil.SetFormValue(Self, "SeverActions_TransferPreview_Reader", reader)
+    StorageUtil.SetFloatValue(Self, "SeverActions_TransferPreview_Deadline", Utility.GetCurrentRealTime() + 180.0)
+    StorageUtil.SetStringValue(reader, "SeverActions_TransferPreview_Title", SeverActions_ModuleBase.StorageLine(title))
+    StorageUtil.SetStringValue(reader, "SeverActions_TransferPreview_Paper", body)
+    RegisterForModEvent("SeverActions_TransferredDocumentExpiry", "OnTransferredDocumentExpiry")
+    SeverActionsNativeExt2.Chrono_Request("SeverActions_TransferredDocumentExpiry", 180.0)
+    Debug.Trace("[SeverActions_Loot] Passed document available to " + reader.GetDisplayName())
+EndFunction
+
+Event OnTransferredDocumentExpiry(String eventName, String strArg, Float numArg, Form sender)
+    Float left = StorageUtil.GetFloatValue(Self, "SeverActions_TransferPreview_Deadline", 0.0) - Utility.GetCurrentRealTime()
+    If left > 0.0
+        SeverActionsNativeExt2.Chrono_Request("SeverActions_TransferredDocumentExpiry", left)
+    Else
+        ClearTransferredDocument()
+    EndIf
+EndEvent
+
+
+; The short-lived inspection result is independent of
+; the transfer preview and of the book-reading session.
+Function ClearDocumentInspection()
+    SeverActionsNativeExt2.Chrono_Cancel("SeverActions_InspectDocumentExpiry")
+    UnregisterForModEvent("SeverActions_InspectDocumentExpiry")
+    Actor reader = StorageUtil.GetFormValue(Self, "SeverActions_Inspection_Reader") as Actor
+    If reader
+        StorageUtil.UnsetStringValue(reader, "SeverActions_Inspection_Status")
+        StorageUtil.UnsetStringValue(reader, "SeverActions_Inspection_Title")
+        StorageUtil.UnsetStringValue(reader, "SeverActions_Inspection_First")
+        StorageUtil.UnsetStringValue(reader, "SeverActions_Inspection_Second")
+        StorageUtil.UnsetStringValue(reader, "SeverActions_Inspection_Third")
+    EndIf
+    StorageUtil.UnsetFormValue(Self, "SeverActions_Inspection_Reader")
+    StorageUtil.UnsetFloatValue(Self, "SeverActions_Inspection_Until")
+EndFunction
+
+Event OnDocumentInspectionExpiry(String eventName, String strArg, Float numArg, Form sender)
+    Float remaining = StorageUtil.GetFloatValue(Self, "SeverActions_Inspection_Until", 0.0) - Utility.GetCurrentRealTime()
+    If remaining > 0.0
+        SeverActionsNativeExt2.Chrono_Request("SeverActions_InspectDocumentExpiry", remaining)
+    Else
+        ClearDocumentInspection()
+    EndIf
+EndEvent
+
+Int Function DocumentTitleScore(String title, String query, Form paper)
+    ; Exact titles outrank fragments. A request by type always needs one unique match.
+    If title == "" || query == "" || SeverActionsNative.StringContains(title, "'s Diary")
+        Return 0
+    EndIf
+    If query == "document" || query == "paper"
+        Return 1
+    ElseIf query == "book"
+        If !SeverActionsNative.IsNote(paper)
+            Return 1
+        EndIf
+        Return 0
+    ElseIf query == "note" || query == "letter"
+        If SeverActionsNative.IsNote(paper) || SeverActionsNative.StringContains(title, "letter") || SeverActionsNative.StringContains(title, "note")
+            Return 1
+        EndIf
+        Return 0
+    ElseIf SeverActionsNative.StringEquals(title, query)
+        Return 4
+    ElseIf StringUtil.GetLength(query) >= 3 && SeverActionsNative.StringContains(title, query)
+        Return 3
+    ElseIf IsSingleSpellingEdit(query, title)
+        Return 2
+    EndIf
+    Return 0
+EndFunction
+
+String Function FindInspectionDocument(Actor reader, String query)
+    If query == ""
+        Return "clarify"
+    EndIf
+    If !SeverActionsNative.HasBooks(reader)
+        Return "missing"
+    EndIf
+    ; Only inspect the speaking actor's inventory. Skip non-books before resolving display names.
+    Int i = reader.GetNumItems()
+    Int best = 0
+    Int matches = 0
+    Form chosen = None
+    String title = ""
+    While i > 0
+        i -= 1
+        Form candidate = reader.GetNthForm(i)
+        If candidate as Book
+            String display = SeverActionsNativeExt2.GetCustomItemName(reader, candidate)
+            If display == ""
+                display = candidate.GetName()
+            EndIf
+            Int score = DocumentTitleScore(display, query, candidate)
+            If score > best
+                matches = 1
+                best = score
+                chosen = candidate
+                title = display
+            ElseIf score > 0 && score == best && candidate != chosen
+                matches += 1
+            EndIf
+        EndIf
+    EndWhile
+    If !chosen || reader.GetItemCount(chosen) <= 0
+        Return "missing"
+    EndIf
+    If matches != 1 || reader.GetItemCount(chosen) != 1
+        Return "clarify"
+    EndIf
+    ; Bind quest substitutions to the carried copy. Do not read a different form on a fuzzy hit.
+    Form located = SeverActionsNative.FindBookInInventory(reader, title)
+    If located != chosen
+        located = SeverActionsNative.FindBookInInventory(reader, chosen.GetName())
+        If located != chosen
+            Return "unavailable"
+        EndIf
+    EndIf
+    String first = SeverActionsNativeExt2.Book_TextPart(chosen, 0)
+    If first == ""
+        Return "unavailable"
+    EndIf
+    ; Keep each packed, UTF-8-safe native segment in its own storage key.
+    String second = SeverActionsNativeExt2.Book_TextPart(chosen, 1)
+    String third = ""
+    String status = "found"
+    If second != ""
+        third = SeverActionsNativeExt2.Book_TextPart(chosen, 2)
+        If third != "" && SeverActionsNativeExt2.Book_TextPart(chosen, 3) != ""
+            status = "excerpt"
+        EndIf
+    EndIf
+    If reader.GetItemCount(chosen) != 1
+        Return "unavailable"
+    EndIf
+    StorageUtil.SetStringValue(reader, "SeverActions_Inspection_Title", SeverActions_ModuleBase.StorageLine(title))
+    StorageUtil.SetStringValue(reader, "SeverActions_Inspection_First", first)
+    If second != ""
+        StorageUtil.SetStringValue(reader, "SeverActions_Inspection_Second", second)
+    EndIf
+    If third != ""
+        StorageUtil.SetStringValue(reader, "SeverActions_Inspection_Third", third)
+    EndIf
+    Return status
+EndFunction
+
+Function InspectDocument_Execute(Actor akActor, String bookName)
+    If !akActor || akActor == Game.GetPlayer() || akActor.IsDead() || akActor.IsInCombat()
+        Return
+    EndIf
+    If StorageUtil.GetIntValue(akActor, "SeverActions_ReadingBook", 0) != 0
+        Return
+    EndIf
+    ; Refuse an immediate double dispatch. Publish only after the lookup has finished.
+    If StorageUtil.GetFloatValue(Self, "SeverActions_Inspection_Until", 0.0) - Utility.GetCurrentRealTime() > 39.0
+        Return
+    EndIf
+    ClearDocumentInspection()
+    StorageUtil.SetFloatValue(Self, "SeverActions_Inspection_Until", Utility.GetCurrentRealTime() + 45.0)
+    StorageUtil.SetFormValue(Self, "SeverActions_Inspection_Reader", akActor)
+    RegisterForModEvent("SeverActions_InspectDocumentExpiry", "OnDocumentInspectionExpiry")
+    SeverActionsNativeExt2.Chrono_Request("SeverActions_InspectDocumentExpiry", 45.0)
+    String outcome = FindInspectionDocument(akActor, SeverActionsNative.TrimString(bookName))
+    If StorageUtil.GetFormValue(Self, "SeverActions_Inspection_Reader") != akActor
+        Return
+    EndIf
+    StorageUtil.SetStringValue(akActor, "SeverActions_Inspection_Status", outcome)
+    ; Only the fact of checking goes in public history. Target the original NPC and player.
+    Int err = SkyrimNetApi.DirectNarration(akActor.GetDisplayName() + " checks their pack for the document in question.", akActor, Game.GetPlayer())
+    Debug.Trace("[SeverActions_Loot] InspectDocument outcome=" + outcome + " narration=" + err)
+    If err != 0
+        ClearDocumentInspection()
+    EndIf
+EndFunction
+
+; Try one spelling edit only on a failed single-name request.
+; Keep punctuation, word boundaries, numbers and the initial letter intact.
+Bool Function IsAsciiLetter(String value)
+    Int ch = StringUtil.AsOrd(value)
+    Return (ch >= 65 && ch <= 90) || (ch >= 97 && ch <= 122)
+EndFunction
+
+Bool Function IsSingleSpellingEdit(String query, String title)
+    Int n = StringUtil.GetLength(query)
+    Int size = StringUtil.GetLength(title)
+    If n < 8 || size < 8 || n > 96 || size > 96 || n > size + 1 || size > n + 1
+        Return False
+    EndIf
+    Int i = 0
+    While i < n && i < size && StringUtil.GetNthChar(query, i) == StringUtil.GetNthChar(title, i)
+        i += 1
+    EndWhile
+    If i == 0 || (i == n && i == size)
+        Return False
+    EndIf
+    If n > size
+        Return IsAsciiLetter(StringUtil.GetNthChar(query, i)) && (i == size || StringUtil.Substring(query, i + 1) == StringUtil.Substring(title, i))
+    ElseIf size > n
+        Return IsAsciiLetter(StringUtil.GetNthChar(title, i)) && (i == n || StringUtil.Substring(title, i + 1) == StringUtil.Substring(query, i))
+    EndIf
+    String x = StringUtil.GetNthChar(query, i)
+    String y = StringUtil.GetNthChar(title, i)
+    If !IsAsciiLetter(x) || !IsAsciiLetter(y)
+        Return False
+    EndIf
+    If i + 1 == n || StringUtil.Substring(query, i + 1) == StringUtil.Substring(title, i + 1)
+        Return True
+    EndIf
+    Return StringUtil.GetNthChar(query, i + 1) == y && StringUtil.GetNthChar(title, i + 1) == x && (i + 2 == n || StringUtil.Substring(query, i + 2) == StringUtil.Substring(title, i + 2))
+EndFunction
+
+Bool Function CanRetrySingleName(String value)
+    If StringUtil.GetLength(value) < 8 || StringUtil.GetLength(value) > 96 || !IsAsciiLetter(StringUtil.GetNthChar(value, 0))
+        Return False
+    EndIf
+    If StringUtil.Find(value, ",") >= 0 || StringUtil.Find(value, ";") >= 0 || StringUtil.Find(value, "|") >= 0 || StringUtil.Find(value, "+") >= 0
+        Return False
+    EndIf
+    Return !SeverActionsNative.StringContains(value, " and ") && !SeverActionsNative.StringContains(value, " for ") && !SeverActionsNative.StringContains(value, " to ") && !SeverActionsNative.IsGoldName(value)
+EndFunction
+
+String Function RetrySingleItemPlan(Actor holder, Actor recipient, String query, Bool giving, String original)
+    ; Never reinterpret partial orders, quantities, recipient directives or stock limits.
+    If SeverActionsNativeExt2.Json_ArrayCount(original, "/lines") != 0 || !CanRetrySingleName(query)
+        Return original
+    EndIf
+    String reason = SeverActionsNativeExt2.Json_GetString(original, "/missing")
+    If StringUtil.Find(reason, "no '" + query + "' (") != 0 || StringUtil.Find(reason, "; ") >= 0
+        Return original
+    EndIf
+    Form hit = None
+    String corrected = ""
+    Int i = holder.GetNumItems()
+    While i > 0
+        i -= 1
+        Form candidate = holder.GetNthForm(i)
+        If candidate
+            String label = candidate.GetName()
+            String renamed = ""
+            If (candidate as Weapon) || (candidate as Armor) || (candidate as Book)
+                renamed = SeverActionsNativeExt2.GetCustomItemName(holder, candidate)
+            EndIf
+            If label == query || renamed == query
+                Return original
+            EndIf
+            If IsSingleSpellingEdit(query, label) || (renamed != "" && IsSingleSpellingEdit(query, renamed))
+                If (hit && hit != candidate) || (((candidate as Book) || (renamed != "" && renamed != label)) && holder.GetItemCount(candidate) != 1)
+                    Return "ambiguous"
+                EndIf
+                hit = candidate
+                corrected = label
+                If renamed != "" && renamed != label
+                    If !IsSingleSpellingEdit(query, renamed)
+                        Return original
+                    EndIf
+                    corrected = renamed
+                EndIf
+            EndIf
+        EndIf
+    EndWhile
+    If !hit || !CanRetrySingleName(corrected) || holder.GetItemCount(hit) <= 0
+        Return original
+    EndIf
+    ; Retain the native eligibility, transfer and recipient checks. No direct inventory mutation.
+    String retry = SeverActionsNativeExt2.ItemList_Plan(holder, recipient, corrected, 1, 0, giving, True)
+    If SeverActionsNativeExt2.Json_ArrayCount(retry, "/lines") != 1 || SeverActionsNativeExt2.Json_GetString(retry, "/missing") != ""
+        Return original
+    EndIf
+    Form[] plannedItems = SeverActionsNativeExt2.ItemList_Items(retry)
+    Actor[] plannedTargets = SeverActionsNativeExt2.ItemList_Recipients(retry)
+    If plannedItems.Length != 1 || plannedItems[0] != hit || plannedTargets.Length != 1 || plannedTargets[0] != recipient
+        Return original
+    EndIf
+    If SeverActionsNativeExt2.Json_GetInt(retry, "/lines/0/n") != 1 || SeverActionsNativeExt2.Json_GetInt(retry, "/lines/0/gold") != 0
+        Return original
+    EndIf
+    Debug.Trace("[SeverActions_Loot] Unique spelling correction confirmed by inventory planner")
+    Return retry
+EndFunction

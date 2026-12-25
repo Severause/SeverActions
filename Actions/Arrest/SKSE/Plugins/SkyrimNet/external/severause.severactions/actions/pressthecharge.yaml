@@ -1,6 +1,11 @@
 customCategory: arrest
 name: PressTheCharge
 description: "Only for the guard questioning one of {{ player.name }}'s companions over a bounty: in this line they reject the companion's excuses, and the companion must now pay, come quietly or refuse. Give it once the case is made, not on the first line; moved by it: DropTheCharge. To end the talk at once: TakeThemIn."
+version: 2
+label: reject the excuses
+summary: "The guard rejects the companion's excuses: pay, come quietly or refuse."
+category: combat
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_ArrestPlayer
 executionFunctionName: PressTheCharge_Internal

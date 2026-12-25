@@ -1,6 +1,11 @@
 customCategory: sa_ambush
 name: ThugAttack
 description: "Only for one of the armed group holding {{ player.name }} in an ambush standoff (hired blades over a debt, or searchers come for a captive), once {{ player.name }} has answered with a refusal, a threat, an insult to whoever sent them, a drawn weapon or a blow. The whole group attacks. Never before {{ player.name }} has answered. If they pay, give up the captive, or cow or talk the group down, ThugStandDown."
+version: 2
+label: spring the ambush
+summary: "The armed group holding the player attacks, now that the player has refused."
+category: combat
+risk: high
 questEditorId: SeverActions
 scriptName: SeverActions_Ambush
 executionFunctionName: ThugAttack_Execute

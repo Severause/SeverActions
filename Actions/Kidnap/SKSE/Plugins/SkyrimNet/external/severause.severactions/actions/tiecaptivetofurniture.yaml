@@ -1,6 +1,11 @@
 customCategory: sa_captives
 name: TieCaptiveToFurniture
 description: "Use when the speaker is leading a bound captive and, in this line, is told or decides to leave them tied here to a post, chair, bed, altar or workbench, so the speaker is free to walk away. The captive stays a captive, standing chained beside it. To take them along again, RestrainNPC; to free them, ReleaseCaptive."
+version: 2
+label: tie captive in place
+summary: "Leave the captive the speaker is leading tied to furniture here."
+category: combat
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Kidnap
 executionFunctionName: TieCaptiveToFurniture
@@ -10,12 +15,17 @@ parameterMapping:
     description: the one doing the tying
   - type: dynamic
     name: targetName
+    slot: captive
+    kind: text
     description: "the captive's name, approximate is fine; leave empty when only one captive is held"
     optional: true
     default: ""
   - type: dynamic
     name: furniture
-    description: "the RefID of the furniture, copied exactly from Nearby Objects; never a name or a guess"
+    kind: choice
+    choicesFrom: 'get_nearby_furniture_choices(npc.UUID, 1000)'
+    infer: true
+    description: "the furniture to tie them to, one listed under Nearby Objects: its RefID, copied exactly, never a name or a guess"
 enabled: true
 defaultPriority: 9
 eligibilityRules:

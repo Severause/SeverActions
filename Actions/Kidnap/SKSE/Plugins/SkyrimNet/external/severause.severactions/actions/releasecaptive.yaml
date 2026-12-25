@@ -1,6 +1,11 @@
 customCategory: sa_captives
 name: ReleaseCaptive
 description: "Use when {{ player.name }} orders a captive set free, or the speaker decides in this line to free one out of mercy, a bargain or a change of heart. Their bonds are cut and they return to their life, remembering who held them; a seizure still under way is called off. Only for someone the speaker's side holds, never the speaker themself. Not for 'maybe we let her go later'; to keep them but loosen their bonds, UntieCaptive. A prisoner in a jail cell is the Arrest category."
+version: 2
+label: free the captive
+summary: "Cut a captive's bonds and let them go for good."
+category: combat
+risk: high
 questEditorId: SeverActions
 scriptName: SeverActions_Kidnap
 executionFunctionName: ReleaseCaptive
@@ -10,6 +15,8 @@ parameterMapping:
     description: whoever is untying the captive
   - type: dynamic
     name: targetName
+    slot: captive
+    kind: text
     description: "the captive's name, approximate is fine; leave empty when only one captive is held"
     optional: true
     default: ""

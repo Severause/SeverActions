@@ -1,6 +1,12 @@
 customCategory: sa_arousal_osl
 name: ModifyArousal
 description: "Use sparingly: once, when something that just happened clearly stirs or cools the speaker's own desire (a flirtation that lands, a kiss, a humiliation, a cold shock). Shifts their arousal level up or down; it is an inner state, not an act. Not on every line of a flirtation or a quarrel, not for anyone else's arousal, and not to start anything physical. Most lines need none."
+version: 2
+label: feel desire shift
+summary: "Something that just happened stirs or cools the speaker's own desire."
+category: intimacy
+risk: normal
+minConfidence: 0
 questEditorId: SeverActions
 scriptName: SeverActions_Arousal
 executionFunctionName: ModifyArousal_Execute
@@ -10,6 +16,16 @@ parameterMapping:
     description: the actor whose arousal is shifting
   - type: dynamic
     name: amount
+    slot: change
+    kind: choice
+    infer: true
+    choices:
+      "3": { display: "a little warmer", criterion: "Slightly stirred: a flirtation that lands." }
+      "9": { display: "much warmer", criterion: "Strongly stirred: a kiss, a daring touch." }
+      "15": { display: "overwhelmed", criterion: "Stirred to the extreme." }
+      "-3": { display: "a little cooler", criterion: "Slightly put off." }
+      "-9": { display: "much cooler", criterion: "Strongly put off: an insult, a humiliation." }
+      "-20": { display: "gone cold", criterion: "A sharp shock that kills the mood." }
     description: "the change as a whole number, positive raises and negative lowers: small 2 to 5, strong 6 to 12, extreme up to 15; a sharp cooling may go to -20; never 0"
 enabled: true
 eligibilityRules:

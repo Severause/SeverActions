@@ -1,6 +1,11 @@
 customCategory: arrest
 name: PardonBounty
 description: "Use when the speaker, a jarl or steward, decides in this line to pardon {{ player.name }}'s bounty in their own hold (a false accusation set right, a favor, the court's word): the charge is struck from the books and the hold's guards stand down. Not for a promise to look into it, telling {{ player.name }} to pay a guard, or another person's bounty (PayNpcBountyToGuard)."
+version: 2
+label: pardon their bounty
+summary: "A jarl or steward strikes the player's bounty in this hold from the books."
+category: world
+risk: high
 questEditorId: SeverActions
 scriptName: SeverActions_ArrestPlayer
 executionFunctionName: PardonBounty_Execute

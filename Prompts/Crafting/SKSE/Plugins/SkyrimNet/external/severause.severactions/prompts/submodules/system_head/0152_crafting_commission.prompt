@@ -6,6 +6,7 @@
 {% if _commission_smith or get_faction_rank(npc.UUID, 525992) >= 0 %}
 {% set _commission_info = crafting_commission(npc.UUID) %}
 {% set _commission_howto = render_mode == "full" and default(responseTarget.type, "none") != "none" %}
+{% set _v2 = sever_actions_v2(npc.UUID) != "" %}
 {% if _commission_howto or _commission_info != "" %}
 {% if _commission_smith %}
 ## Your Forge — Commissions
@@ -15,23 +16,23 @@
 {% endif %}
 {% if _commission_howto %}
 {% if _commission_smith %}
-As a smith you can take **deferred commissions**: forge work the customer collects later, at a price you set. These actions are in the **Crafting** action category:
+As a smith you can take **deferred commissions**: forge work the customer collects later, at a price you set. {% if _v2 %}Two actions handle them{% else %}These actions are in the **Crafting** action category{% endif %}:
 {% else %}
-As a tailor you can take **deferred commissions**: clothes made to order that the customer collects later, at a price you set. These actions are in the **Crafting** action category:
+As a tailor you can take **deferred commissions**: clothes made to order that the customer collects later, at a price you set. {% if _v2 %}Two actions handle them{% else %}These actions are in the **Crafting** action category{% endif %}:
 {% endif %}
-- **CommissionItem**: accept an order to be collected later. Name a ready time in your own words; the customer pays half the price now and half on pickup.{% if _commission_smith %} Use **CraftItem** only for work you finish on the spot.{% endif %} For an item that also goes by another name, written "Name (Game Name)", pass the whole name as written.
-- **CollectCommission**: when the customer comes back for a finished piece, this one action shows the balance, takes the gold and hands the item over. No Items or Economy action is needed for a commission.
+{% if _v2 %}- **take a commission**:{% else %}- **CommissionItem**:{% endif %} accept an order to be collected later. Name a ready time in your own words; the customer pays half the price now and half on pickup.{% if _commission_smith %} {% if _v2 %}Use **forge an item** only{% else %}Use **CraftItem** only{% endif %} for work you finish on the spot.{% endif %} For an item that also goes by another name, written "Name (Game Name)", pass the whole name as written.
+{% if _v2 %}- **hand over finished order**:{% else %}- **CollectCommission**:{% endif %} when the customer comes back for a finished piece, this one action shows the balance, takes the gold and hands the item over. {% if _v2 %}No other action is needed{% else %}No Items or Economy action is needed{% endif %} for a commission.
 {% if _commission_smith %}
-- **Pricing is yours.** Price by metal and effort (a rough guide, not a rule): a steel weapon a few dozen septims, dwarven or elven work a couple of hundred, glass or ebony a few hundred to a thousand, daedric or dragon work well over a thousand; armor and multiples cost more. Say the total as a plain number, and pass that same number as quotedTotal on CommissionItem.
+- **Pricing is yours.** Price by metal and effort (a rough guide, not a rule): a steel weapon a few dozen septims, dwarven or elven work a couple of hundred, glass or ebony a few hundred to a thousand, daedric or dragon work well over a thousand; armor and multiples cost more. {% if _v2 %}Say the total as a plain number{% else %}Say the total as a plain number, and pass that same number as quotedTotal on CommissionItem{% endif %}.
 {% else %}
-- **Pricing is yours.** Price by cloth and craft (a rough guide, not a rule): plain clothes or boots a handful of septims to a few dozen, fine clothes around a hundred, a noble's finery a few hundred; multiples cost more. Say the total as a plain number, and pass that same number as quotedTotal on CommissionItem.
+- **Pricing is yours.** Price by cloth and craft (a rough guide, not a rule): plain clothes or boots a handful of septims to a few dozen, fine clothes around a hundred, a noble's finery a few hundred; multiples cost more. {% if _v2 %}Say the total as a plain number{% else %}Say the total as a plain number, and pass that same number as quotedTotal on CommissionItem{% endif %}.
 {% endif %}
 {% endif %}
 {% if _commission_info != "" %}
 Orders on your books:
 {{ _commission_info }}
 {% if _commission_howto %}
-- When a piece is finished and ready to collect and its customer is here for it, greet them in a line, then select the **Crafting** action category, then **CollectCommission**. Do NOT narrate the handover instead: words alone move no item and no gold.
+- When a piece is finished and ready to collect and its customer is here for it, greet them in a line, then {% if _v2 %}use the **hand over finished order** action{% else %}select the **Crafting** action category, then **CollectCommission**{% endif %}. Do NOT narrate the handover instead: words alone move no item and no gold.
 - If an order is still being worked on, tell them to come back later and hand nothing over.
 {% endif %}
 {% endif %}

@@ -1,6 +1,11 @@
 customCategory: sa_captives
 name: UntieCaptive
 description: "Use when {{ player.name }} wants a held captive kept but treated more gently (hood off, hands untied, still watched) and it happens now. The captive may move about where they are held but is not free, and escapes far more easily if left unguarded. Only for a captive the speaker's side holds, never the speaker themself. To let them go for good, ReleaseCaptive."
+version: 2
+label: loosen the bonds
+summary: "Untie a captive's hands while still holding and watching them."
+category: combat
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Kidnap
 executionFunctionName: UntieCaptive
@@ -10,6 +15,8 @@ parameterMapping:
     description: the companion loosening the bonds
   - type: dynamic
     name: targetName
+    slot: captive
+    kind: text
     description: "the captive's name, approximate is fine; leave empty when only one captive is held"
     optional: true
     default: ""
@@ -32,10 +39,10 @@ eligibilityRules:
     logicalOperator: "OR"
     required: true
   - conditions:
-      - decoratorName: "is_sever_follower"
+      - decoratorName: "sever_roster_status"
         arguments: ["currentActor"]
-        comparisonOperator: "!="
-        expectedValue: ""
+        comparisonOperator: "=="
+        expectedValue: "member"
     logicalOperator: "AND"
     required: true
   - conditions:

@@ -32,6 +32,8 @@ String AssessEventNameCur = ""
 Int InterAssessSeq = 0
 String InterAssessEventNameCur = ""
 Actor PendingInterAssessActor = None
+Actor[] PendingInterMembers
+Actor[] _noMembers   ; never assigned: clearing to None casts None to the array type
 ; Last fire of either assessment kind (pacing floor). GetCurrentRealTime restarts per
 ; process, so a stamp from an earlier session reads as a negative delta = gap satisfied.
 Float LastAssessClassFireRT = 0.0
@@ -45,6 +47,18 @@ Function Maintenance()
     _mindTickInFlight = false
     _mindTickStartedRT = 0.0
     _MigrateAssessTimes()
+    ; Dispatch callbacks belong to one session. Retire channels restored from a save.
+    If InterAssessEventNameCur != ""
+        UnregisterForModEvent(InterAssessEventNameCur)
+    EndIf
+    If AssessEventNameCur != ""
+        UnregisterForModEvent(AssessEventNameCur)
+    EndIf
+    InterAssessEventNameCur = ""
+    AssessEventNameCur = ""
+    PendingInterMembers = _noMembers
+    PendingInterAssessActor = None
+    PendingAssessmentActor = None
     ; In-flight state lives in the native lanes (cleared on revert, TTL-expired).
     RegisterForModEvent("SeverActions_AssessRelNow", "OnAssessRelNow")
     ChronoArm(30.0)
@@ -276,6 +290,9 @@ Function FireRelationshipAssessment(Actor akActor)
     Bool sent = SeverActionsNativeExt2.Native_LLM_DispatchRelationshipAssess(akActor, AssessEventNameCur)
 
     If !sent
+        UnregisterForModEvent(AssessEventNameCur)
+        AssessEventNameCur = ""
+        PendingAssessmentActor = None
         SeverActionsNativeExt2.LLMLane_Release("companions.assess")
         DebugMsg("Relationship assessment LLM dispatch refused for " + akActor.GetDisplayName() \
             + " (bridge down, master toggle off, or prompt missing)")
@@ -293,6 +310,10 @@ Event OnLLMRelAssessReady(string eventName, string strArg, float numArg, Form se
     EndIf
     AssessEventNameCur = ""
     OnRelationshipAssessment(strArg, numArg as Int)
+    ; A manual assessment can pre-empt this one. Do not release the new channel.
+    If AssessEventNameCur == ""
+        SeverActionsNativeExt2.LLMLane_Release("companions.assess")
+    EndIf
 EndEvent
 
 Function OnRelationshipAssessment(String response, Int success)
@@ -300,14 +321,14 @@ Function OnRelationshipAssessment(String response, Int success)
      eid/mid/did watermarks) to the pending follower.}
     ; Read before the first native call: a fire during that call's yield changes the pending actor.
     Actor akActor = PendingAssessmentActor
-    SeverActionsNativeExt2.LLMLane_Release("companions.assess")
+    PendingAssessmentActor = None
 
-    If success != 1
-        DebugMsg("Relationship assessment LLM failed: " + response)
+    If success != 1 || !SeverActionsNativeExt2.Assessment_ValidBond(response)
+        Debug.Trace("[SeverActions_CompanionMind] Bond assessment failed or incomplete. Retry pending.")
         Return
     EndIf
 
-    If !akActor || !_IsFollower(akActor)
+    If !akActor || akActor.IsDead() || !_IsFollower(akActor)
         DebugMsg("Relationship assessment: actor not found or no longer a follower")
         Return
     EndIf
@@ -336,6 +357,10 @@ Function OnRelationshipAssessment(String response, Int success)
     String blurb = SeverActionsNativeExt2.Json_GetString(response, "/blurb")
     String cause = SeverActionsNativeExt2.Json_GetString(response, "/cause")
 
+    ; One native call: the deltas inside the ranges, the summary (the native blurb is the only copy; prompts read it
+    ; through sever_player_blurb), and a history entry with the cause for the Companions page's Undo.
+    Bool sharpFall = SeverActionsNativeExt2.Bond_ApplyAssessment(akActor, rapportChange, trustChange, loyaltyChange, moodChange, blurb, cause)
+    SeverActionsNativeExt2.Bond_NoteSources(akActor, response)
     ; Dedup watermarks live in FollowerData.
     If lastEventId > 0
         SeverActionsNativeExt.Native_SetLastAssessEventId(akActor, lastEventId)
@@ -347,10 +372,7 @@ Function OnRelationshipAssessment(String response, Int success)
         SeverActionsNativeExt.Native_SetLastAssessDiaryId(akActor, lastDiaryId)
     EndIf
 
-    ; One native call: the deltas inside the ranges, the summary (the native blurb is the only copy; prompts read it
-    ; through sever_player_blurb), and a history entry with the cause for the Companions page's Undo.
-    Bool sharpFall = SeverActionsNativeExt2.Bond_ApplyAssessment(akActor, rapportChange, trustChange, loyaltyChange, moodChange, blurb, cause)
-    SeverActionsNativeExt2.Bond_NoteSources(akActor, response)
+    DebugMsg("Player bond assessment accepted for " + akActor.GetFormID())
     If blurb != ""
         SeverActionsNative.Magelight_RefreshPage("companions")
     EndIf
@@ -454,9 +476,11 @@ Function FireInterFollowerAssessment(Actor akActor, Actor[] followers)
         UnregisterForModEvent(retired)
     EndIf
     PendingInterAssessActor = akActor
+    InterAssessSeq += 1
+    ; Use the original roster slots even if the live order changes before the reply.
+    PendingInterMembers = PapyrusUtil.ActorArray(followers.Length)
     LastAssessClassFireRT = Utility.GetCurrentRealTime()
     Float nowTime = GetGameTimeInSeconds()
-    SeverActionsNativeExt2.Assess_SetTime(akActor, ASSESS_INTER_LAST, nowTime)
     ; Provisional 0.5 game-hr retry, as in FireRelationshipAssessment.
     SeverActionsNativeExt2.Assess_SetTime(akActor, ASSESS_INTER_NEXT, nowTime + (0.5 * SECONDS_PER_GAME_HOUR))
 
@@ -468,12 +492,14 @@ Function FireInterFollowerAssessment(Actor akActor, Actor[] followers)
     contextJson += ",\"lastInterMemoryId\":" + SeverActionsNativeExt.Native_GetLastInterAssessMemoryId(akActor)
     contextJson += ",\"lastInterDiaryId\":" + SeverActionsNativeExt.Native_GetLastInterAssessDiaryId(akActor)
 
+    contextJson += ",\"assessorToken\":\"A" + InterAssessSeq + "\""
     String membersJson = ",\"partyMembers\":["
     Bool first = true
     Int i = 0
     While i < followers.Length
         Actor member = followers[i]
         If member && member != akActor && !member.IsDead()
+            PendingInterMembers[i] = member
             Int memberFormId = member.GetFormID()
             Float affinity = SeverActionsNative.Native_GetPairAffinity(akActor, member)
             Float respect = SeverActionsNative.Native_GetPairRespect(akActor, member)
@@ -481,7 +507,7 @@ Function FireInterFollowerAssessment(Actor akActor, Actor[] followers)
             If !first
                 membersJson += ","
             EndIf
-            membersJson += "{\"formId\":" + memberFormId
+            membersJson += "{\"token\":\"P" + i + "\",\"formId\":" + memberFormId
             membersJson += ",\"affinity\":" + (affinity as Int)
             membersJson += ",\"respect\":" + (respect as Int) + "}"
             first = false
@@ -493,22 +519,25 @@ Function FireInterFollowerAssessment(Actor akActor, Actor[] followers)
     contextJson += membersJson + "}"
 
     ; Prompt module not installed: skip and release the claim (as in FireRelationshipAssessment).
-    If !SeverActionsNative.Native_IsPromptAvailable("sever_relationship_interfollower")
+    If first || !SeverActionsNative.Native_IsPromptAvailable("sever_relationship_interfollower")
         DebugMsg("Inter-follower assessment skipped: sever_relationship_interfollower.prompt not installed")
         SeverActionsNativeExt2.LLMLane_Release("companions.interAssess")
         PendingInterAssessActor = None
+        PendingInterMembers = _noMembers
         Return
     EndIf
 
-    ; Bridge relay and per-dispatch channel, as in FireRelationshipAssessment. The reply's pair
-    ; array grows with the party; one past 3500 bytes arrives cut, and Json_Get* then reads what is whole.
-    InterAssessSeq += 1
+    ; Truncated replies fail validation and leave the provisional retry in place.
     InterAssessEventNameCur = "SeverActions_LLM_InterAssess_" + InterAssessSeq
     RegisterForModEvent(InterAssessEventNameCur, "OnLLMInterAssessReady")
     Bool sent = SeverActionsNativeExt.Native_LLM_Dispatch("sever_relationship_interfollower", contextJson, \
         InterAssessEventNameCur)
 
     If !sent
+        UnregisterForModEvent(InterAssessEventNameCur)
+        InterAssessEventNameCur = ""
+        PendingInterAssessActor = None
+        PendingInterMembers = _noMembers
         SeverActionsNativeExt2.LLMLane_Release("companions.interAssess")
         DebugMsg("Inter-follower assessment dispatch refused for " + akActor.GetDisplayName() \
             + " (bridge down, master toggle off, or prompt missing)")
@@ -524,147 +553,29 @@ Event OnLLMInterAssessReady(string eventName, string strArg, float numArg, Form 
         Return
     EndIf
     InterAssessEventNameCur = ""
-    OnInterFollowerAssessment(strArg, numArg as Int)
-EndEvent
-
-Function OnInterFollowerAssessment(String response, Int success)
-    {Applies an inter-follower reply (JSON: assessor, src, pairs[target, affinity, respect,
-     blurb], eid/mid/did watermarks).}
-    Actor pendingActor = PendingInterAssessActor  ; before any native call, as in OnRelationshipAssessment
-    SeverActionsNativeExt2.LLMLane_Release("companions.interAssess")
-
-    If success != 1
-        DebugMsg("Inter-follower assessment LLM failed: " + response)
-        Return
-    EndIf
-
-    ; Assessor by name first (light-plugin FormIDs are unreliable), then the reply's src
-    ; FormID, then the pending actor.
-    Actor[] followers = SeverActionsNativeExt.Native_GetActiveFollowerRoster()
-    String assessorName = SeverActionsNativeExt2.Json_GetString(response, "/assessor")
-    Actor akActor = None
-    If assessorName != ""
-        akActor = ResolveFollowerByName(assessorName, followers)
-    EndIf
-
-    If !akActor
-        Int srcFormId = SeverActionsNativeExt2.Json_GetInt(response, "/src")
-        If srcFormId != 0
-            akActor = Game.GetFormEx(srcFormId) as Actor
-        EndIf
-    EndIf
-
-    If !akActor
-        akActor = pendingActor
-    EndIf
-
-    If !akActor || !_IsFollower(akActor)
-        DebugMsg("Inter-follower assessment: assessor not found (name=" + assessorName + ")")
-        Return
-    EndIf
-
-    ; Success: commit the full randomized cooldown (the fire set only a provisional retry).
-    Float interCooldownSec = Utility.RandomFloat(SeverActionsNativeExt2.Settings_GetFloat("interFollowerCooldownMin"), SeverActionsNativeExt2.Settings_GetFloat("interFollowerCooldownMax")) * SECONDS_PER_GAME_HOUR
-    SeverActionsNativeExt2.Assess_SetTime(akActor, ASSESS_INTER_NEXT, GetGameTimeInSeconds() + interCooldownSec)
-
-    ; Dedup watermarks live in FollowerData.
-    Int lastEventId = SeverActionsNativeExt2.Json_GetInt(response, "/eid")
-    Int lastMemoryId = SeverActionsNativeExt2.Json_GetInt(response, "/mid")
-    Int lastDiaryId = SeverActionsNativeExt2.Json_GetInt(response, "/did")
-    If lastEventId > 0
-        SeverActionsNativeExt.Native_SetLastInterAssessEventId(akActor, lastEventId)
-    EndIf
-    If lastMemoryId > 0
-        SeverActionsNativeExt.Native_SetLastInterAssessMemoryId(akActor, lastMemoryId)
-    EndIf
-    If lastDiaryId > 0
-        SeverActionsNativeExt.Native_SetLastInterAssessDiaryId(akActor, lastDiaryId)
-    EndIf
-
-    ; Each pair's target is a name, resolved against the roster.
-    String summary = akActor.GetDisplayName() + " inter-follower assessment:"
-    Bool anyChange = false
-
-    Int pairCount = SeverActionsNativeExt2.Json_ArrayCount(response, "/pairs")
-    Int pi = 0
-    While pi < pairCount
-        String targetName = SeverActionsNativeExt2.Json_GetString(response, "/pairs/" + pi + "/target")
-        ; The prompt's caps (+/-15 affinity, +/-10 respect), as in OnRelationshipAssessment.
-        Int affinityDelta = ClampAssessDelta(SeverActionsNativeExt2.Json_GetInt(response, "/pairs/" + pi + "/affinity"), 15)
-        Int respectDelta = ClampAssessDelta(SeverActionsNativeExt2.Json_GetInt(response, "/pairs/" + pi + "/respect"), 10)
-
-        Actor targetActor = ResolveFollowerByName(targetName, followers)
-        If targetActor && targetActor != akActor && (affinityDelta != 0 || respectDelta != 0)
-            Float curAffinity = SeverActionsNative.Native_GetPairAffinity(akActor, targetActor)
-            Float curRespect = SeverActionsNative.Native_GetPairRespect(akActor, targetActor)
-
-            Float newAffinity = curAffinity + affinityDelta
-            If newAffinity > 100.0
-                newAffinity = 100.0
-            ElseIf newAffinity < -100.0
-                newAffinity = -100.0
+    Actor assessor = PendingInterAssessActor
+    Actor[] members = PendingInterMembers
+    Int sequence = InterAssessSeq
+    PendingInterAssessActor = None
+    PendingInterMembers = _noMembers
+    If (numArg as Int) == 1 && assessor && members
+        Int applied = SeverActionsNativeExt2.Assessment_CommitOpinions(assessor, sequence, members, strArg)
+        If applied >= 0
+            Float now = GetGameTimeInSeconds()
+            Float cooldown = Utility.RandomFloat(SeverActionsNativeExt2.Settings_GetFloat("interFollowerCooldownMin"), SeverActionsNativeExt2.Settings_GetFloat("interFollowerCooldownMax")) * SECONDS_PER_GAME_HOUR
+            SeverActionsNativeExt2.Assess_SetTime(assessor, ASSESS_INTER_LAST, now)
+            SeverActionsNativeExt2.Assess_SetTime(assessor, ASSESS_INTER_NEXT, now + cooldown)
+            If applied > 0
+                SeverActionsNativeExt2.Native_HydrateFollowerSystem_RebuildOpinions()
             EndIf
-
-            Float newRespect = curRespect + respectDelta
-            If newRespect > 100.0
-                newRespect = 100.0
-            ElseIf newRespect < 0.0
-                newRespect = 0.0
-            EndIf
-
-            String blurb = SeverActionsNativeExt2.Json_GetString(response, "/pairs/" + pi + "/blurb")
-
-            ; The native pair row is the only copy (no StorageUtil mirror).
-            SeverActionsNative.Native_SetPairRelationship(akActor, targetActor, newAffinity, newRespect, blurb)
-
-            summary += " " + targetActor.GetDisplayName() + "(aff" + affinityDelta + " res" + respectDelta + ")"
-            anyChange = true
+        Else
+            Debug.Trace("[SeverActions_CompanionMind] A" + sequence + " rejected. Retry pending.")
         EndIf
-
-        pi += 1
-    EndWhile
-
-    If anyChange
-        ; Rebuild every follower's opinions string, not just the assessor's, so a stale or
-        ; empty one (a mid-session recruit) heals here.
-        SeverActionsNativeExt2.Native_HydrateFollowerSystem_RebuildOpinions()
-
-        ; Debug log only, no SkyrimNet event (see OnRelationshipAssessment).
-        DebugMsg(summary)
     Else
-        DebugMsg(akActor.GetDisplayName() + " inter-follower assessment: no changes")
+        Debug.Trace("[SeverActions_CompanionMind] A" + sequence + " failed or retired. Retry pending.")
     EndIf
-EndFunction
-
-Actor Function ResolveFollowerByName(String targetName, Actor[] followers)
-    {The roster follower whose display name matches targetName (case-insensitive), else
-     one whose name contains or is contained in it; None if neither.}
-    If targetName == ""
-        Return None
-    EndIf
-
-    Int i = 0
-    While i < followers.Length
-        If followers[i] && followers[i].GetDisplayName() == targetName
-            Return followers[i]
-        EndIf
-        i += 1
-    EndWhile
-
-    ; Fallback: substring either way (a short name vs a full display name).
-    i = 0
-    While i < followers.Length
-        If followers[i]
-            String dName = followers[i].GetDisplayName()
-            If StringUtil.Find(dName, targetName) >= 0 || StringUtil.Find(targetName, dName) >= 0
-                Return followers[i]
-            EndIf
-        EndIf
-        i += 1
-    EndWhile
-
-    Return None
-EndFunction
+    SeverActionsNativeExt2.LLMLane_Release("companions.interAssess")
+EndEvent
 
 Int Function ClampAssessDelta(Int value, Int limit)
     {An LLM assessment delta held to the +/-limit the prompt states.}

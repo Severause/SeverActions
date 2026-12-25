@@ -1,6 +1,11 @@
 customCategory: items
 name: SearchContainer
 description: "Use when someone wants to know what a chest, barrel, sack, drawer or strongbox nearby holds and the speaker goes to look now. Nothing is taken; the contents are revealed so they, or whoever asked, can choose what to take next with LootContainer. A locked container gets one lockpick attempt."
+version: 2
+label: search a container
+summary: "Go and see what a chest, barrel, sack or other container nearby holds, taking nothing."
+category: items
+risk: normal
 questEditorId: SeverActions
 scriptName: SeverActions_Loot
 executionFunctionName: SearchContainer_Execute
@@ -10,7 +15,19 @@ parameterMapping:
     description: the actor rummaging through the container
   - type: dynamic
     name: containerName
-    description: "the container as named nearby (e.g. 'Chest', 'Barrel', 'Sack', 'End Table')"
+    slot: container
+    kind: choice
+    choicesFrom: 'get_nearby_object_choices(npc.UUID, "containers", 1000)'
+    infer: true
+    description: "the nearby container to search, by its exact name only, e.g. Chest or End Table, without any ID or brackets"
+  - type: dynamic
+    name: containerRefID
+    slot: container_id
+    kind: choice
+    choicesFrom: 'get_nearby_object_choices(npc.UUID, "containers", 1000)'
+    description: "Copy the full decimal reference ID from Nearby Objects or the search result. Required for duplicate names. Never guess an ID."
+    optional: true
+    default: ""
 enabled: true
 eligibilityRules:
   - conditions:

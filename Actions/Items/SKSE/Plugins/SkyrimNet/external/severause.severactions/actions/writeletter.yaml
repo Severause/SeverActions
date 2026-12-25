@@ -1,6 +1,11 @@
 customCategory: items
 name: WriteLetter
 description: "Use when the speaker writes something out by hand in this line and gives the paper to someone to keep: a letter of safe-conduct, a pass, a writ or charter, the terms of a trade agreement or contract, a letter of introduction, a note of their own. Only once the speaker has agreed to put it in writing and does so now. Not for an offer to write later, for a letter sent by courier, or for handing over a paper they already carry (GiveItem)."
+version: 2
+label: write a letter
+summary: "Write a letter, pass or contract by hand now and give it to someone."
+category: items
+risk: normal
 questEditorId: SeverActions
 scriptName: SeverActions_Loot
 executionFunctionName: WriteLetter_Execute
@@ -10,12 +15,21 @@ parameterMapping:
     description: the actor writing the letter
   - type: dynamic
     name: recipient
+    slot: recipient
+    kind: actor
+    infer: true
     description: "who the letter is handed to: exact name as listed in Nearby Actors, or the player's name"
   - type: dynamic
     name: matter
+    slot: contents
+    kind: text
     description: "everything the letter must say, in plain words: who grants, promises or asks what, to whom and on what terms, with every name, place, sum and date agreed in the conversation. The letter is written from this alone"
   - type: dynamic
     name: paper
+    slot: paper
+    kind: choice
+    choices:
+      official: "A writ, pass or charter issued on the speaker's own authority."
     description: "'official' for a writ, pass or charter issued on the speaker's own authority (a jarl, steward, thane, captain or guildmaster); leave out for an ordinary letter"
     optional: true
     default: ""

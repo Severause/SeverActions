@@ -390,6 +390,14 @@ Event OnSkyrimNetPackageAdded(String eventName, String strArg, Float numArg, For
     If SeverActionsNativeExt2.Trespass_HoldsUp(akActor) || SeverActionsNativeExt2.Venture_IsAmbushThug(akActor)
         Return
     EndIf
+    ; AccompanyTarget installs a package before asking us. Remove a new
+    ; unpaid fallback while terms are pending, leaving existing followers alone.
+    If !SeverActionsNative.Native_GetHasFollowPkg(akActor) && SeverActionsNativeExt2.Agreement_Blocks(akActor, "escort")
+        SkyrimNetApi.UnregisterPackage(akActor, "FollowPlayer")
+        akActor.EvaluatePackage()
+        Debug.Trace("[SeverActions_Follow] AccompanyTarget held for pending paid service " + akActor.GetFormID())
+        Return
+    EndIf
     ; StartFollowing's own test: where SA would lead nobody, SkyrimNet's follow stays.
     SeverActions_FollowerManager fm = Game.GetFormFromFile(0x000D62, "SeverActions.esp") as SeverActions_FollowerManager
     If SeverActions_ModuleBase.IsFollowHandsOff(akActor) && !(fm && fm._UnledInTracking(akActor))
@@ -760,7 +768,8 @@ EndEvent
 
 Function ExitSafeInteriorSandbox(Actor akActor)
     {Tear down an active safe-interior auto-sandbox: remove the overrides,
-    restore follow, teleport to the player and re-evaluate. No-op unless
+    restore follow and re-evaluate, moving them to the player only from another
+    cell. No-op unless
     flagged SeverActions_InSafeInteriorSandbox, so safe to call speculatively.
     A relax that wrote no WaitingForPlayer and finds one above 0 was taken over
     by their framework's own wait: only the relax is removed, and they stay.
@@ -847,8 +856,13 @@ Function ExitSafeInteriorSandbox(Actor akActor)
 
             ; Hands-off followers are never re-driven by SA: release only (done
             ; above), bring them out and re-evaluate so their own follow resumes.
+            ; Only one left in another cell is moved: the load pass ends a saved
+            ; relax with the follower standing where they were.
+            Bool apart = akActor.GetParentCell() != Game.GetPlayer().GetParentCell()
             If SeverActions_ModuleBase.IsFollowHandsOff(akActor)
-                akActor.MoveTo(Game.GetPlayer())
+                If apart
+                    akActor.MoveTo(Game.GetPlayer())
+                EndIf
                 akActor.EvaluatePackage()
                 Debug.Trace("[SeverActions_Follow] Safe interior sandbox ended (hands-off release): " + akActor.GetDisplayName() + " - override removed, their own follow resumes")
             Else
@@ -864,14 +878,15 @@ Function ExitSafeInteriorSandbox(Actor akActor)
 
                 SetActivelyFollowing(akActor, true)
                 ; Teleport to player so they don't get stuck inside the house
-                akActor.MoveTo(Game.GetPlayer())
+                If apart
+                    akActor.MoveTo(Game.GetPlayer())
+                EndIf
 
                 ; Immediate + 500ms re-eval + resetAI at 1000ms (1500 elsewhere;
-                ; they are local). resetAI is harmless here: beside the player,
-                ; not in combat.
+                ; they are local).
                 SeverActionsNative.EscalatedReEvaluate(akActor, 1000)
 
-                Debug.Trace("[SeverActions_Follow] Safe interior sandbox ended: " + akActor.GetDisplayName() + " teleported to player and resumes following")
+                Debug.Trace("[SeverActions_Follow] Safe interior sandbox ended: " + akActor.GetDisplayName() + " resumes following (moved to player: " + apart + ")")
             EndIf
         EndIf
     EndIf
@@ -1965,8 +1980,8 @@ Function StartFollowing(Actor akActor)
     ; the gap before follow applies the engine creates an FF-prefix runtime sandbox.
     akActor.SetAV("WaitingForPlayer", 0)
 
-    ; Leave a safe-interior auto-sandbox (priority 100 outranks the pool's 95)
-    ; and teleport to the player; a no-op unless flagged.
+    ; Leave a safe-interior auto-sandbox (priority 100 outranks the pool's 95),
+    ; coming to the player from another cell; a no-op unless flagged.
     ExitSafeInteriorSandbox(akActor)
 
     ; Not gated on IsSandboxing: if the flag was lost (save/load, timing) a gated
@@ -2018,6 +2033,9 @@ Function TagAlong_Execute(Actor akActor)
     if !akActor || akActor.IsDead()
         return
     endif
+    If SeverActionsNativeExt2.Agreement_Blocks(akActor, "escort")
+        Return
+    EndIf
     ; A wait keeps hasFollowPkg, which tells a parked tag-along from anyone else SA parks.
     If IsSandboxing(akActor) && SeverActionsNative.Native_GetHasFollowPkg(akActor) && !SeverActionsNativeExt.Native_GetIsFollower(akActor)
         SeverActions_FollowerManager fmResume = Game.GetFormFromFile(0x000D62, "SeverActions.esp") as SeverActions_FollowerManager
@@ -2047,6 +2065,11 @@ Event OnTagAlongChoice(String eventName, String strArg, Float numArg, Form sende
     endif
     String npcName = akActor.GetDisplayName()
     If strArg == "accept"
+        ; A fee may have been negotiated since this free card opened.
+        If SeverActionsNativeExt2.Agreement_Blocks(akActor, "escort")
+            Debug.Notification("Confirm the paid service first.")
+            Return
+        EndIf
         ; Not StartFollowing_IsEligible: its CurrentFollowerFaction test is rank-blind and refuses every follower SA
         ; dismissed, whom the action offers. Only what can change while the card is up is checked.
         If akActor.IsPlayerTeammate() || SeverActionsNativeExt.Native_GetIsFollower(akActor) || HasFollowPackage(akActor)

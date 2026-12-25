@@ -1,6 +1,11 @@
 customCategory: arrest
 name: OrderJailed
 description: "Only during a judgment, with a prisoner brought before the speaker in restraints: the verdict goes against them and the guard takes them to the cells. If {{ player.name }} ordered the arrest, the escorting guard speaks this verdict on {{ player.name }}'s word. Decide once the prisoner has been heard; while still listening, just talk (with no verdict at all, the prisoner goes to jail after a minute or two). Mercy: OrderRelease."
+version: 2
+label: send to the cells
+summary: "Pass judgment against the prisoner brought before the speaker: they go to the cells."
+category: combat
+risk: high
 questEditorId: SeverActions
 scriptName: SeverActions_ArrestJudgment
 executionFunctionName: OrderJailed_Execute

@@ -5,6 +5,7 @@
    name every action of the side and leave the choice to the list; they render only where an action can be
    chosen (_actionsOffered: NPC dialogue and the drill-down). #}
 {% set _actionsOffered = render_mode == "action" or (render_mode == "full" and default(responseTarget.type, "none") != "none") %}
+{% set _v2 = sever_actions_v2(actorUUID) != "" %}
 {% if player and player.UUID and actorUUID != player.UUID %}
 {% set parleyRole = sever_parley_role(actorUUID) %}
 {% if parleyRole != "" %}
@@ -19,8 +20,8 @@
 - What weighs on the verdict: the crime itself, the companion's account and standing, what they offer, and {{ actor.name }}'s own nature, by the book or flexible.
 {% endif %}
 {% if _actionsOffered %}
-- To settle it, select the **Arrest** action category and take whichever of these it offers now: **DropTheCharge** (let them go), **PressTheCharge** (reject the plea) or **TakeThemIn** (end the talk and take them in). The verdict is not due on the first line.
-- Until it is settled, no other action category.
+- To settle it, {% if _v2 %}use whichever of these actions is on offer now: **drop the charge** (let them go), **reject the excuses** (press the charge) or **demand an answer now** (end the talk and take them in).{% else %}select the **Arrest** action category and take whichever of these it offers now: **DropTheCharge** (let them go), **PressTheCharge** (reject the plea) or **TakeThemIn** (end the talk and take them in).{% endif %} The verdict is not due on the first line.
+- Until it is settled, take no other action.
 {% endif %}
 {% else %}
 ## Stopped by the Watch
@@ -29,8 +30,8 @@
 - {{ actor.name }} answers the guard; {{ actor.name }} answers {{ playerName }} only when {{ playerName }} speaks to them.
 {% endif %}
 {% if _actionsOffered %}
-- Argue the case, or settle it: select the **Arrest** action category and take whichever of these it offers now: **PayOffCharge**, **GoQuietly** or **RefuseArrest**.
-- Until it is settled, no other action category.
+- Argue the case, or settle it: {% if _v2 %}use whichever of these actions is on offer now: **pay the fine**, **go quietly** or **resist arrest**{% else %}select the **Arrest** action category and take whichever of these it offers now: **PayOffCharge**, **GoQuietly** or **RefuseArrest**{% endif %}.
+- Until it is settled, take no other action.
 {% endif %}
 {% endif %}
 {% endif %}

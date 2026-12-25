@@ -1,6 +1,11 @@
 customCategory: economy
 name: ForgiveDebt
-description: "Use when the speaker, who is owed money by this person, clearly cancels everything they owe, now: mercy, a reward, or giving up on collecting. Every tab they owe the speaker is erased, recurring rent, dues or wages included, and no coin moves. Not for a passing 'forget it' over a small favor, a joke, or an offer with conditions still open, and not after a payment (payments settle debts on their own). To waive only part, ReduceDebt."
+description: "Use when the speaker, who is owed money by this person, clearly cancels everything they owe, now: mercy, a reward, or giving up on collecting. This waives all current balances, including unpaid rent, dues or wages. Future recurring charges continue (EndRecurringDebt stops them). No coin moves. Not for a passing 'forget it' over a small favor, a joke, or an offer with conditions still open, and not after a payment (payments settle debts on their own). To waive only part, ReduceDebt."
+version: 2
+label: forgive their debt
+summary: "Cancel everything this person owes the speaker, with no coin paid."
+category: economy
+risk: high
 questEditorId: SeverActions
 scriptName: SeverActions_Debt
 executionFunctionName: ForgiveDebt_Execute
@@ -10,6 +15,9 @@ parameterMapping:
     description: the actor letting the debt go — the one who is owed the coin
   - type: dynamic
     name: debtor
+    slot: debtor
+    kind: actor
+    infer: true
     description: "who is released from what they owe the speaker: exact name as listed in Nearby Actors, or the player's name"
 enabled: true
 eligibilityRules:

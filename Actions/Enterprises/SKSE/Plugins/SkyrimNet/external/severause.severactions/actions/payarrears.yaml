@@ -1,6 +1,11 @@
 customCategory: employment
 name: PayArrears
 description: "Use when {{ player.name }} pays the speaker, their retainer, the back-wages owed from weeks {{ player.name }} could not cover, handing the coin over now. Pays as much as {{ player.name }} carries; clearing it all restores the retainer's standing and some loyalty. Not for a promise to pay later. Money the speaker owes {{ player.name }} is a loan (ForgiveLoan), not this."
+version: 2
+label: accept back wages
+summary: "Take the back wages the player is handing over now."
+category: economy
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Enterprises
 executionFunctionName: PayArrears

@@ -1022,12 +1022,27 @@ EndFunction
 ; =============================================================================
 
 Function ApplyOutfitPreset_Execute(Actor akActor, String presetName)
-    {The LLM's and the Actions page's entry: the one normalization of a typed
-     name ("travel outfit" -> "travel"), then the shared body. The wardrobe's
+    {The LLM's and the Actions page's entry: a saved name as it stands, else the
+     one normalization of a typed name ("travel outfit" -> "travel"), then the shared body. The wardrobe's
      Apply (OnPrismaApplyPresetV2) calls the body directly with a name the DLL
      normalized: NormalizePresetName strips a suffix word per call, so a second
      pass breaks a stored name ("heavy armor" -> "heavy").}
-    _ApplyOutfitPresetResolved(akActor, NormalizePresetName(presetName))
+    _ApplyOutfitPresetResolved(akActor, _SavedPresetName(akActor, presetName))
+EndFunction
+
+String Function _SavedPresetName(Actor akActor, String presetName)
+{presetName itself when a preset is saved under exactly it (SkyrimNet 1.5 picks from the saved names), else
+ NormalizePresetName's: normalizing a saved "heavy armor" would look for "heavy".}
+    String asked = TrimString(presetName)
+    SeverActions_OutfitSlot slotSys = GetSlotScript()
+    If slotSys && slotSys.FindPresetIndexExact(akActor, asked) >= 0
+        Return asked
+    EndIf
+    Form[] items = SeverActionsNative.Native_Outfit_GetPresetItems(akActor, asked)
+    If items && items.Length > 0
+        Return asked
+    EndIf
+    Return NormalizePresetName(presetName)
 EndFunction
 
 Function _ApplyOutfitPresetResolved(Actor akActor, String presetName)
@@ -2881,10 +2896,10 @@ EndFunction
 
 Function SetSituationPreset_Execute(Actor akActor, String situation, String presetName)
 {LLM action (and the Actions page's setSituationOutfit): assign an outfit
- preset to a situation. Normalizes the typed preset name ONCE; the Outfits
+ preset to a situation. Resolves the typed preset name ONCE (_SavedPresetName); the Outfits
  page (OnPrismaSetSitPreset) calls the body directly with the DLL's
  once-normalized name (see ApplyOutfitPreset_Execute).}
-    _SetSituationPresetResolved(akActor, situation, NormalizePresetName(presetName))
+    _SetSituationPresetResolved(akActor, situation, _SavedPresetName(akActor, presetName))
 EndFunction
 
 Function _SetSituationPresetResolved(Actor akActor, String situation, String presetName)

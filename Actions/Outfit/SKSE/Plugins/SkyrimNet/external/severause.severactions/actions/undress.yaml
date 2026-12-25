@@ -1,6 +1,11 @@
 customCategory: outfit
 name: Undress
 description: "Use when the speaker takes off all their clothes and armor right now: they agree to {{ player.name }}'s request, or choose to for bed, a bath or a swim. They stay undressed until they dress again (GetDressed). Not for a joke, a tease, a threat or talk of undressing later, and not when the speaker refuses or protests. Single pieces are UnequipArmor."
+version: 2
+label: undress fully
+summary: "Take off all clothes and armor right now."
+category: items
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Outfit
 executionFunctionName: Undress_Execute

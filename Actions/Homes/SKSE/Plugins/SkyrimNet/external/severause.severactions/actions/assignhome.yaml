@@ -1,6 +1,11 @@
 customCategory: sa_companionship
 name: AssignHome
 description: "Use only when {{ player.name }} tells the companion that the place where the two of them stand right now is the companion's to live in. It becomes their home, where they go when dismissed and spend their nights, marked exactly where {{ player.name }} stands. Not for naming a place elsewhere, and not for talk about houses, deeds or titles."
+version: 2
+label: make this my home
+summary: "Take the place where the speaker and the player stand as the speaker's home."
+category: follower
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_FollowerManager
 executionFunctionName: AssignHome
@@ -10,15 +15,17 @@ parameterMapping:
     description: the follower putting down roots
   - type: dynamic
     name: homeName
+    slot: place
+    kind: text
     description: "the name of the place the companion and the player are both in right now, e.g. 'Breezehome'; the home is marked where the player stands, so never a place elsewhere"
 enabled: true
 defaultPriority: 5
 eligibilityRules:
   - conditions:
-      - decoratorName: "is_sever_follower"
+      - decoratorName: "sever_roster_status"
         arguments: ["currentActor"]
-        comparisonOperator: "!="
-        expectedValue: ""
+        comparisonOperator: "=="
+        expectedValue: "member"
     logicalOperator: "AND"
     required: true
   - conditions:

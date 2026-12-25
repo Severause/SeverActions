@@ -1,6 +1,11 @@
 customCategory: sa_captives
 name: KidnapNPC
 description: "Use only when {{ player.name }} explicitly orders the speaker to abduct a named person and says where to take them, and the speaker agrees in this line. The speaker leaves at once, seizes the target wherever they are, delivers them bound and hooded, and stands guard. Not for fetching someone who would come willingly, jokes, grumbling or 'we should grab him someday'. Abducting quest-important people can break their quests. To bind someone standing here, RestrainNPC."
+version: 2
+label: abduct someone
+summary: "Set off now to abduct a named person on the player's order and deliver them somewhere."
+category: combat
+risk: high
 questEditorId: SeverActions
 scriptName: SeverActions_Kidnap
 executionFunctionName: KidnapNPC
@@ -10,9 +15,12 @@ parameterMapping:
     description: the companion carrying out the abduction
   - type: dynamic
     name: targetName
+    slot: victim
+    kind: text
     description: "exact name of the person to abduct (e.g. 'Nazeem'); they may be elsewhere"
   - type: dynamic
     name: destination
+    kind: text
     description: "where to deliver them: a named place, house or interior (e.g. 'Breezehome', 'Whiterun')"
 enabled: true
 defaultPriority: 9
@@ -27,11 +35,11 @@ eligibilityRules:
     logicalOperator: "AND"
     required: true
   - conditions:
-      # Speaker must be a SeverActions companion (string decorator — != "").
-      - decoratorName: "is_sever_follower"
+      # Speaker must be a SeverActions companion.
+      - decoratorName: "sever_roster_status"
         arguments: ["currentActor"]
-        comparisonOperator: "!="
-        expectedValue: ""
+        comparisonOperator: "=="
+        expectedValue: "member"
     logicalOperator: "AND"
     required: true
   - conditions:

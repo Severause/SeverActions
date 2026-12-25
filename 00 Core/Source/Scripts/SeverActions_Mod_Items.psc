@@ -49,10 +49,20 @@ Bool Function ServiceBool(String asSvc, Form akA, Form akB, String asArg, Float 
      "useItemForm": the same for the exact item given by FormID in asArg (signed decimal,
      GetFormEx), so a same-named item is never used in its place. Survival's auto-eat calls
      it, and eats directly when it answers False or this module is absent.}
-    If asSvc != "giveItem" && asSvc != "useItem" && asSvc != "giveItemForm" && asSvc != "useItemForm"
+    If asSvc != "giveItem" && asSvc != "useItem" && asSvc != "giveItemForm" && asSvc != "useItemForm" && asSvc != "courierGiveIdle"
         Return Parent.ServiceBool(asSvc, akA, akB, asArg, afArg)
     EndIf
     SeverActions_Loot loot = GetOwningQuest() as SeverActions_Loot
+    If asSvc == "courierGiveIdle"
+        ; Animation only. The courier commits the inventory transfer and receipt together.
+        Actor courier = akA as Actor
+        If !loot || !courier || !loot.IdleGive
+            Return False
+        EndIf
+        loot.PlayAnimationAndWait(courier, loot.IdleGive, 2.0)
+        loot.ResetToDefaultIdle(courier)
+        Return True
+    EndIf
     If asSvc == "useItem"
         Actor eater = akA as Actor
         If !loot || !eater || asArg == ""

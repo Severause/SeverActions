@@ -59,10 +59,29 @@ Armor Function ArmorForStyle(Int aiStyle) Global
     Return Game.GetFormFromFile(fid, "Leash.esm") as Armor
 EndFunction
 
+Bool Function ChainInUse(Actor akHolder, Actor akExcept) Global
+    {TRUE when the holder's hand chain already runs to somebody other than akExcept. One chain
+     mesh reaches one captive, so the next one is led by a collar of their own. Reads the claim
+     Attach makes before it binds, then the live ropes (one attached by an older build has no claim).}
+    Actor claimed = StorageUtil.GetFormValue(akHolder, "SeverKidnap_ChainFor") as Actor
+    If claimed && claimed != akExcept && !claimed.IsDead() \
+        && StorageUtil.GetFormValue(claimed, "SeverKidnap_LeashHandHolder") as Actor == akHolder
+        Return True
+    EndIf
+    Actor[] led = LeashFramework.GetLeashedActors(akHolder)
+    Int i = 0
+    While led && i < led.Length
+        If led[i] && led[i] != akExcept && StorageUtil.GetFormValue(led[i], "SeverKidnap_LeashHandHolder") as Actor == akHolder
+            Return True
+        EndIf
+        i += 1
+    EndWhile
+    Return False
+EndFunction
+
 Function RemoveHandLeashFrom(Actor akHolder) Global
     {Take the hand chain (Leash_hand_chain 0x000D69) off a holder. Unconditional: the
-     caller first checks they lead nobody else (one chain leads several captives). No-op
-     when they carry none, or on 1.1.0 where the armor does not exist.}
+     caller first checks ChainInUse. No-op when they carry none, or on 1.1.0 where the armor does not exist.}
     If !akHolder || !SeverActionsNativeExt2.Native_LeashHasHandLeash()
         Return
     EndIf
@@ -90,23 +109,34 @@ EndFunction
 
 Bool Function Attach(Actor akVictim, Actor akHolder) Global
     {Rope from a holder to a captive; False when refused. WRIST (leashAttachment 0 on
-     1.1.1+): the holder wears Leash_hand_chain, tied to the captive's hand bone, with a
-     closed fist, and is recorded as SeverKidnap_LeashHandHolder; one mesh, so leashStyle
-     is ignored and the flags report 'chain'. NECK
-     (collar chosen, or 1.1.0): the captive wears the leashStyle collar and either holder
+     1.1.1+, for the first captive this holder leads; the others get the collar): the holder
+     wears Leash_hand_chain, tied to the captive's hand bone, with a closed fist, and is
+     recorded as SeverKidnap_LeashHandHolder; one mesh, so leashStyle is ignored and the flags
+     report 'chain'. NECK (collar chosen, 1.1.0, or the chain in use): the captive wears the leashStyle collar and either holder
      gets the grip (ApplyLeashToHand). persistent=true, so the framework restores the rope
      on load; the tick reconciles either way. SeverKidnap_PhysLeash marks the rope as ours.}
     If !akVictim || !akHolder || akVictim == akHolder || !Active()
         Return False
     EndIf
+    ; Handed over from somebody else: their rope and chain come off first.
+    Actor ropedBy = HolderOf(akVictim)
+    Actor chainedBy = StorageUtil.GetFormValue(akVictim, "SeverKidnap_LeashHandHolder") as Actor
+    If (ropedBy && ropedBy != akHolder) || (chainedBy && chainedBy != akHolder)
+        Detach(akVictim)
+    EndIf
     ; WRIST unless the collar was chosen; on 1.1.0 only the neck path works, whatever the
     ; setting.
-    If SeverActionsNativeExt2.Settings_GetInt("leashAttachment") == 0 && WristAvailable()
+    Bool byWrist = SeverActionsNativeExt2.Settings_GetInt("leashAttachment") == 0 && WristAvailable() && !ChainInUse(akHolder, akVictim)
+    If byWrist
         Armor handChain = Game.GetFormFromFile(0x000D69, "Leash.esm") as Armor
         If !handChain
             Debug.Trace("[SeverActions_LeashLib] LeashFramework: hand leash armor missing despite the version gate")
             Return False
         EndIf
+        ; Claim the chain before the waits below, then look again: of two captives taken in quick
+        ; succession, only the last to claim it goes on it.
+        StorageUtil.SetFormValue(akVictim, "SeverKidnap_LeashHandHolder", akHolder)
+        StorageUtil.SetFormValue(akHolder, "SeverKidnap_ChainFor", akVictim)
         If akHolder.GetItemCount(handChain) == 0
             akHolder.AddItem(handChain, 1, true)
         EndIf
@@ -116,22 +146,31 @@ Bool Function Attach(Actor akVictim, Actor akHolder) Global
             ; skeleton: binding this frame finds no leash nodes. Let the armor land.
             Utility.Wait(0.75)
         EndIf
+        byWrist = StorageUtil.GetFormValue(akHolder, "SeverKidnap_ChainFor") as Actor == akVictim
+        If !byWrist
+            StorageUtil.UnsetFormValue(akVictim, "SeverKidnap_LeashHandHolder")
+        EndIf
+    EndIf
+    If byWrist
         ; Tied at the captive's LEFT hand (bound hands sit behind the back). The holder's
         ; chain hangs from the Shield node on the left arm, hence closedHand 2.
         Bool okWrist = LeashFramework.ApplyHolderOwnedLeashToBone(akHolder, akVictim, \
             "NPC L Hand [LHnd]", "Shield", "Leash1_1", 120.0, 350.0, True, \
             0.0, 0.0, 0.0, 2)
         If okWrist
+            RemoveLeashArmor(akVictim)  ; the collar of an earlier rope
             StorageUtil.SetIntValue(akVictim, "SeverKidnap_PhysLeash", 1)
             StorageUtil.SetIntValue(akVictim, "SeverKidnap_PhysLeashFails", 0)
-            StorageUtil.SetFormValue(akVictim, "SeverKidnap_LeashHandHolder", akHolder)
             SeverActionsNativeExt.Native_Kidnap_SetFlag(akVictim, 128, True)
             SeverActionsNativeExt.Native_Kidnap_SetFlag(akVictim, 256, True)
             SeverActionsNativeExt.Native_Kidnap_SetFlag(akVictim, 512, False)
             Debug.Trace("[SeverActions_LeashLib] LeashFramework: " + akVictim.GetDisplayName() \
                 + " led by the wrists from " + akHolder.GetDisplayName() + "'s hand")
         Else
-            RemoveHandLeashFrom(akHolder)
+            StorageUtil.UnsetFormValue(akVictim, "SeverKidnap_LeashHandHolder")
+            If !ChainInUse(akHolder, akVictim)
+                RemoveHandLeashFrom(akHolder)
+            EndIf
             StorageUtil.SetIntValue(akVictim, "SeverKidnap_PhysLeashFails", StorageUtil.GetIntValue(akVictim, "SeverKidnap_PhysLeashFails", 0) + 1)
             Debug.Trace("[SeverActions_LeashLib] LeashFramework: hand-leash apply refused for " \
                 + akVictim.GetDisplayName() + " <- " + akHolder.GetDisplayName())
@@ -139,7 +178,7 @@ Bool Function Attach(Actor akVictim, Actor akHolder) Global
         Return okWrist
     EndIf
 
-    ; NECK (collar chosen, or 1.1.0): the captive wears the collar.
+    ; NECK (collar chosen, 1.1.0, or the chain is on another captive): the captive wears the collar.
     Armor leashArmor = ArmorForStyle(SeverActionsNativeExt2.Settings_GetInt("leashStyle"))
     If !leashArmor
         Debug.Trace("[SeverActions_LeashLib] LeashFramework: collar armor for style " + SeverActionsNativeExt2.Settings_GetInt("leashStyle") + " missing from Leash.esm")
@@ -165,6 +204,7 @@ Bool Function Attach(Actor akVictim, Actor akHolder) Global
     ; the call site, which a 1.1.0 install cannot satisfy). ApplyLeashToHand is stable.
     Bool ok = LeashFramework.ApplyLeashToHand(akHolder, akVictim, "NPC Spine2 [Spn2]", "Leash1_1", 120.0, 350.0, True, True)
     If ok
+        StorageUtil.UnsetFormValue(akVictim, "SeverKidnap_LeashHandHolder")  ; an earlier wrist rope's
         StorageUtil.SetIntValue(akVictim, "SeverKidnap_PhysLeash", 1)
         StorageUtil.SetIntValue(akVictim, "SeverKidnap_PhysLeashFails", 0)
         ; Mirror for the decorators (worker threads cannot read StorageUtil).
@@ -195,14 +235,13 @@ Function Detach(Actor akVictim) Global
         If hadRope
             LeashFramework.UnleashAll(akVictim)
         EndIf
-        If hadRope || StorageUtil.GetIntValue(akVictim, "SeverKidnap_PhysLeash", 0) == 1
+        If hadRope || StorageUtil.GetIntValue(akVictim, "SeverKidnap_PhysLeash", 0) == 1 \
+            || StorageUtil.GetFormValue(akVictim, "SeverKidnap_LeashHandHolder")
             RemoveLeashArmor(akVictim)
-            ; Hand chain off only once its holder leads nobody: one chain can lead
-            ; several captives.
+            ; Hand chain off unless it runs to somebody else.
             Actor handHolder = StorageUtil.GetFormValue(akVictim, "SeverKidnap_LeashHandHolder") as Actor
             If handHolder
-                Actor[] stillLed = LeashFramework.GetLeashedActors(handHolder)
-                If !stillLed || stillLed.Length == 0
+                If !ChainInUse(handHolder, akVictim)
                     RemoveHandLeashFrom(handHolder)
                 EndIf
             EndIf

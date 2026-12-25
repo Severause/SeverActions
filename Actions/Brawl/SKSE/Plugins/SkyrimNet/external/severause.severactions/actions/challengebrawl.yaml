@@ -1,6 +1,11 @@
 customCategory: brawl
 name: ChallengeBrawl
 description: "Use when the speaker, in this line, squares up and dares someone present to settle it with fists now (a tavern grudge, an insult, a test of mettle) and waits for the answer: {{ player.name }}, if dared, is asked to accept or refuse; the speaker tails anyone else until they answer. Not for teasing, boasts, or a fight proposed for later. Accepting someone else's dare is AcceptBrawl; fighting with weapons is Combat."
+version: 2
+label: challenge to a fist-fight
+summary: "Dare someone here to settle it with fists now and wait for their answer."
+category: combat
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Brawl
 executionFunctionName: ChallengeBrawl_Execute
@@ -10,6 +15,8 @@ parameterMapping:
     description: the actor throwing down the gauntlet
   - type: dynamic
     name: target
+    slot: opponent
+    kind: actor
     description: "exact name of the person being dared (as listed in Nearby Actors), or the player's name"
 enabled: true
 defaultPriority: 6

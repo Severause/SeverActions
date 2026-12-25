@@ -54,6 +54,7 @@ Function Maintenance()
     {Load-time entry (Mod_Economy stage 1): the registrations and the commission tick
      chain. The first wake is short so the chain acknowledges inside Init's ~90 s K4
      window; the steady interval is two minutes (CommissionStore::Tick is game-time based).}
+    _ClearCommPending() ; the overlay and its callback do not survive a load
     EnsureRegistered()
     ChronoArm(20.0)
 EndFunction
@@ -90,6 +91,7 @@ Function EnsureRegistered()
     RegisterForModEvent("SACraft_PhaseChange", "OnCraftPhaseChange")
     ; Commission deposit/balance confirm callback.
     RegisterForModEvent("SeverActions_CommissionPromptChoice", "OnCommissionPromptChoice")
+    RegisterForModEvent("SeverActions_CancelCommission", "OnCancelCommission")
 EndFunction
 
 ; WORKSTATION FINDERS (native wrappers)
@@ -446,7 +448,8 @@ EndFunction
 ; so the order waits in m_comm* until SeverActions_CommissionPromptChoice. One slot:
 ; while an overlay is open (_CommConfirmBusy) no new order or pickup touches it.
 
-String  m_commMode             ; "deposit" | "balance" | "" (idle)
+String  m_commMode = ""        ; deposit, balance, resolving, or idle
+Float   m_commStarted = 0.0
 Actor   m_commSmith
 Form    m_commItem
 Int     m_commCount
@@ -462,7 +465,12 @@ Bool Function _CommConfirmBusy(Actor akActor, String asMode, Form akItem)
      repeat of the pending order is left to that overlay, anything else is refused in
      character.}
     if !SeverActionsNativeExt.Magelight_IsCommissionPromptOpen()
-        return false
+        ; The overlay closes before the callback runs. Guard that gap and the modal
+        ; fallback, but recover a lost callback after the 30-second prompt expires.
+        Float age = Utility.GetCurrentRealTime() - m_commStarted
+        if m_commMode == "" || age < 0.0 || age > 60.0
+            return false
+        endif
     endif
     if m_commSmith == akActor && m_commMode == asMode && m_commItem == akItem
         Debug.Trace("[SeverActions_Crafting] " + asMode + " confirm already open for this order - leaving it to the overlay")
@@ -480,7 +488,6 @@ String Function _CommLabel(String asName, Int aiCount)
 EndFunction
 
 Function _ClearCommPending()
-    m_commMode     = ""
     m_commSmith    = None
     m_commItem     = None
     m_commCount    = 0
@@ -490,11 +497,16 @@ Function _ClearCommPending()
     m_commEtaDays  = 0.0
     m_commId       = 0
     m_commItemName = ""
+    m_commMode = ""
 EndFunction
 
 ; Deposit mode: take the deposit, record the order, narrate (overlay accept or
 ; SkyMessage fallback).
 Function _PlaceCommission()
+    if m_commMode != "deposit"
+        return
+    endif
+    m_commMode = "resolving"
     Actor akActor = m_commSmith
     Form itemForm = m_commItem
     if !akActor || !itemForm
@@ -511,7 +523,6 @@ Function _PlaceCommission()
     string itemLabel = _CommLabel(itemName, itemCount)
 
     ; Re-check: gold may have changed while the non-pausing overlay was open.
-    Form goldForm = Game.GetForm(0xF)
     if player.GetGoldAmount() < deposit
         Debug.Notification(SeverActionsNativeExt2.Native_L10nFmt("crafting.cantAffordDeposit", ("" + deposit)))
         SkyrimNetApi.DirectNarration(akActor.GetDisplayName() + " won't start the work without the " + deposit + " gold deposit, which " + player.GetDisplayName() + " can't cover.", akActor, player)
@@ -519,12 +530,8 @@ Function _PlaceCommission()
         return
     endif
 
-    player.RemoveItem(goldForm, deposit, true)
-
-    int id = SeverActionsNativeExt.Native_Commission_Add(akActor, player, itemForm, itemCount, itemName, akActor.GetDisplayName(), player.GetDisplayName(), priceTotal, deposit, etaDays)
+    int id = SeverActionsNativeExt2.Commission_Place(akActor, player, itemForm, itemCount, itemName, akActor.GetDisplayName(), player.GetDisplayName(), priceTotal, deposit, etaDays)
     if id == 0
-        ; Native rejected after we took the deposit — refund and bail.
-        player.AddItem(goldForm, deposit, true)
         SkyrimNetApi.DirectNarration(akActor.GetDisplayName() + " couldn't take the commission after all.", akActor, player)
         _ClearCommPending()
         return
@@ -540,6 +547,10 @@ EndFunction
 ; Balance mode: take the balance (if any), hand over the item, clear the record
 ; (overlay accept, SkyMessage fallback, or the fully-paid path).
 Function _CollectBalanceAndHandover()
+    if m_commMode != "balance"
+        return
+    endif
+    m_commMode = "resolving"
     Actor akActor = m_commSmith
     Form itemForm = m_commItem
     if !akActor || !itemForm
@@ -566,17 +577,15 @@ Function _CollectBalanceAndHandover()
             _ClearCommPending()
             return
         endif
-        Form goldForm = Game.GetForm(0xF)
-        player.RemoveItem(goldForm, balanceDue, true)
+        endif
+    if !SeverActionsNativeExt2.Commission_Collect(id, akActor, itemForm, itemCount, balanceDue)
+        Debug.Trace("[SeverActions_Crafting] No confirmed handover for " + id)
+        _ClearCommPending()
+        return
+    endif
+    if balanceDue > 0
         SeverActionsNativeExt.Native_Ledger_RecordEvent(balanceDue, true, "commission", akActor, "", "balance: " + itemLabel, 0)
     endif
-
-    ; Not silent: the item is created straight into the player's inventory (the
-    ; smith never holds it), so the vanilla add message is the visible handover.
-    player.AddItem(itemForm, itemCount, false)
-    ; Record the history row BEFORE Remove: the native snapshots the live row.
-    SeverActionsNativeExt.Native_Commission_RecordCompleted(id)
-    SeverActionsNativeExt.Native_Commission_Remove(id)
     Debug.Notification(SeverActionsNativeExt2.Native_L10nFmt("crafting.collected", ("" + itemLabel), ("" + akActor.GetDisplayName())))
     SkyrimNetApi.RegisterPersistentEvent(akActor.GetDisplayName() + " handed over the finished " + itemLabel + " to " + player.GetDisplayName() + ".", akActor, player)
     _ClearCommPending()
@@ -591,7 +600,7 @@ Event OnCommissionPromptChoice(String asEventName, String asChoice, Float afAmou
     endif
     ; Only an answer to the pending order: its smith and the amount the overlay showed.
     Int shown = afAmount as Int
-    if !m_commSmith || smith != m_commSmith \
+    if (m_commMode != "deposit" && m_commMode != "balance") || !m_commSmith || smith != m_commSmith \
         || (m_commMode == "deposit" && shown != m_commDeposit) || (m_commMode == "balance" && shown != m_commBalance)
         Debug.Trace("[SeverActions_Crafting] OnCommissionPromptChoice: not the pending order (sender or amount) - ignoring")
         return
@@ -606,11 +615,13 @@ Event OnCommissionPromptChoice(String asEventName, String asChoice, Float afAmou
             _ClearCommPending()
         endif
     else
-        ; Declined / cancelled / timed out — narrate so the smith reacts.
+        ; Consume the choice before narration yields.
+        String declinedMode = m_commMode
+        m_commMode = "resolving"
         Actor player = Game.GetPlayer()
-        if m_commMode == "deposit"
+        if declinedMode == "deposit"
             SkyrimNetApi.DirectNarration(player.GetDisplayName() + " decided not to commission " + _CommLabel(m_commItemName, m_commCount) + " from " + smith.GetDisplayName() + " after all.", smith, player)
-        elseif m_commMode == "balance"
+        elseif declinedMode == "balance"
             SkyrimNetApi.DirectNarration(player.GetDisplayName() + " decided not to collect " + _CommLabel(m_commItemName, m_commCount) + " from " + smith.GetDisplayName() + " just yet.", smith, player)
         endif
         _ClearCommPending()
@@ -657,6 +668,9 @@ Function CommissionItem_Internal(Actor akActor, string itemName, string etaText,
         if unitValue < 1
             unitValue = 1
         endif
+        if unitValue > 100000
+            unitValue = 100000
+        endif
         priceTotal = unitValue * itemCount
     endif
     ; Clamp a garbage quote.
@@ -685,6 +699,7 @@ Function CommissionItem_Internal(Actor akActor, string itemName, string etaText,
         return
     endif
     ; Stash the order for the async confirm (or fallback).
+    m_commStarted = Utility.GetCurrentRealTime()
     m_commMode     = "deposit"
     m_commSmith    = akActor
     m_commItem     = itemForm
@@ -752,11 +767,8 @@ Function CollectCommission_Internal(Actor akActor)
     endif
     string itemLabel = _CommLabel(itemName, itemCount)
 
-    ; Item form gone (its mod was removed): drop the record before any balance is
-    ; taken. The deposit is kept.
     if !itemForm
-        SeverActionsNativeExt.Native_Commission_Remove(id)
-        SkyrimNetApi.DirectNarration(akActor.GetDisplayName() + " can't seem to find the finished piece.", akActor, player)
+        SkyrimNetApi.DirectNarration(akActor.GetDisplayName() + " cannot supply " + itemLabel + ". The deposit can be recovered in Accounts.", akActor, player)
         return
     endif
 
@@ -764,6 +776,7 @@ Function CollectCommission_Internal(Actor akActor)
         return
     endif
     ; Stash for the async confirm (or fallback).
+    m_commStarted = Utility.GetCurrentRealTime()
     m_commMode     = "balance"
     m_commSmith    = akActor
     m_commItem     = itemForm
@@ -804,6 +817,22 @@ Function CollectCommission_Internal(Actor akActor)
         _ClearCommPending()
     endif
 EndFunction
+
+Event OnCancelCommission(String eventName, String strArg, Float numArg, Form sender)
+    Int id = strArg as Int
+    Actor smith = SeverActionsNativeExt.Native_Commission_GetCrafter(id)
+    String itemName = SeverActionsNativeExt.Native_Commission_GetItemName(id)
+    Int refund = SeverActionsNativeExt2.Commission_Cancel(id, numArg as Int)
+    If refund < 0
+        Return
+    EndIf
+    If refund > 0
+        SeverActionsNativeExt.Native_Ledger_RecordEvent(refund, false, "commission", smith, "", "refund: " + itemName, 0)
+    EndIf
+    If smith
+        SkyrimNetApi.RegisterEvent("commission_cancelled", "The order for " + itemName + " was cancelled. " + refund + " gold returned to the customer.", smith, Game.GetPlayer())
+    EndIf
+EndEvent
 
 Function TickCommissions()
     {Drain CommissionStore's pending events. The Ordered → Ready walk is native;

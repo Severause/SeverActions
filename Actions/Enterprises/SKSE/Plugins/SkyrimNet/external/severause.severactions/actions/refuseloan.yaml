@@ -1,6 +1,12 @@
 customCategory: employment
 name: RefuseLoan
 description: "Use when {{ player.name }} clearly says no to the speaker's request for a loan, in this exchange. It costs loyalty, and they will not ask again for a long while. Not while {{ player.name }} is still weighing it or putting them off; then do nothing and the request stands."
+version: 2
+label: take the refusal
+summary: "The player has just clearly refused the loan the speaker asked for."
+category: economy
+risk: normal
+minConfidence: 0
 questEditorId: SeverActions
 scriptName: SeverActions_Enterprises
 executionFunctionName: RefuseLoan

@@ -1,6 +1,11 @@
 customCategory: crafting
 name: CookMeal
 description: "Use when the speaker commits in this line to cooking a named dish now for someone who asked for it. They go to the nearest cookpot or oven, cook and serve it; it costs nothing. Food only: drinks and food already made are sold (Economy) or given (Items). Not for cooking already under way or kitchen chores. A potion is BrewPotion."
+version: 2
+label: cook a meal
+summary: "Go to a cookpot or oven now, cook a named dish and serve it."
+category: items
+risk: normal
 questEditorId: SeverActions
 scriptName: SeverActions_Crafting
 executionFunctionName: CookMeal_Internal
@@ -10,12 +15,21 @@ parameterMapping:
     description: the actor working the spit and ladle
   - type: dynamic
     name: recipeName
+    slot: dish
+    kind: text
     description: "the dish as the game names it ('Venison Stew', 'Sweet Roll')"
   - type: dynamic
     name: recipient
+    slot: recipient
+    kind: actor
+    infer: true
     description: "who receives it: exact name as listed in Nearby Actors, or the player's name"
   - type: dynamic
     name: itemCount
+    slot: quantity
+    kind: number
+    min: 1
+    max: 999
     description: "how many portions; above 1 only when several were asked for"
     optional: true
     default: 1

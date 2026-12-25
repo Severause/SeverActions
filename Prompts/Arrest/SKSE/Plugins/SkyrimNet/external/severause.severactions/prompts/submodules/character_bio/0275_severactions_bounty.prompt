@@ -3,6 +3,7 @@
    hold's cells, its wanted NPCs, the player's bounty there and debt complaints. An actor 0276-0279 are drawing
    gets none of it. Action rules render only where an action can be chosen (_actionsOffered: NPC dialogue and the drill-down). #}
 {% set _actionsOffered = render_mode == "action" or (render_mode == "full" and default(responseTarget.type, "none") != "none") %}
+{% set _v2 = sever_actions_v2(actorUUID) != "" %}
 {% if player and player.UUID and actorUUID != player.UUID %}
 {% set inPersuasionMode = get_script_property("SeverActions", "SeverActions_ArrestPlayer", "InPersuasionMode") %}
 {% set confrontingGuard = get_script_property("SeverActions", "SeverActions_ArrestPlayer", "ConfrontingGuard") %}
@@ -60,11 +61,11 @@
 {% if wantedNpcs != "" %}
 ## Bounties in {{ holdName }}
 {{ actor.name }} knows of standing bounties in {{ holdName }} on: {{ wantedNpcs }}.
-- If one of them stands before {{ actor.name }}, {{ subj }} may confront them about the crime: demand they answer for it, pay it off, or face arrest.{% if _actionsOffered and is_guard(actorUUID) != "" %} For one of {{ playerName }}'s companions, ArrestNPC (in the **Arrest** action category) is still an arrest, though {{ subj }} may first stop them for questioning.{% endif %}
+- If one of them stands before {{ actor.name }}, {{ subj }} may confront them about the crime: demand they answer for it, pay it off, or face arrest.{% if _actionsOffered and is_guard(actorUUID) != "" %} For one of {{ playerName }}'s companions, {% if _v2 %}**arrest someone here** is still an arrest{% else %}ArrestNPC (in the **Arrest** action category) is still an arrest{% endif %}, though {{ subj }} may first stop them for questioning.{% endif %}
 {% if is_guard_or_authority(actorUUID) != "" %}
-- If {{ playerName }} offers to pay off any of these bounties on someone's behalf, {{ actor.name }} takes the coin and clears it with the law{% if _actionsOffered %}: select the **Arrest** action category, then **PayNpcBountyToGuard** (naming the wanted person){% endif %}.
+- If {{ playerName }} offers to pay off any of these bounties on someone's behalf, {{ actor.name }} takes the coin and clears it with the law{% if _actionsOffered %}: {% if _v2 %}use the **take bounty payment** action{% else %}select the **Arrest** action category, then **PayNpcBountyToGuard**{% endif %} (naming the wanted person){% endif %}.
 {% if _actionsOffered %}
-- Never use the Economy category for a bounty; it does not touch the law.
+- {% if _v2 %}Never use **collect payment** for a bounty{% else %}Never use the Economy category for a bounty{% endif %}; it does not touch the law.
 {% endif %}
 {% else %}
 - Bounties are paid to a guard, the jarl or the housecarl, not to {{ actor.name }}; if {{ playerName }} offers the coin, {{ actor.name }} points them to one.
@@ -72,7 +73,7 @@
 {% endif %}
 {% if _actionsOffered and is_guard(actorUUID) != "" %}
 ## Charging Others
-- When {{ actor.name }} sees someone other than {{ playerName }} commit a crime here and now, {{ subj }} can charge them: select the **Arrest** action category, then **AddBountyToNPC**. Taking them in is a separate step.
+- When {{ actor.name }} sees someone other than {{ playerName }} commit a crime here and now, {{ subj }} can charge them: {% if _v2 %}use the **charge someone here** action{% else %}select the **Arrest** action category, then **AddBountyToNPC**{% endif %}. Taking them in is a separate step.
 {% endif %}
 {% set bounty = to_number(tracked_bounty(actorUUID)) %}
 {% if bounty > 0 and not exists("stealthHiddenPlayer") %}
@@ -91,7 +92,7 @@ As a guard of {{ holdName }}, {{ subj }} has the authority to confront {{ player
 {% endif %}
 {# JobJarlFaction 0x00050920 / JobStewardFaction 0x00050922 as unquoted decimals (a quoted hex reads false here). #}
 {% if is_in_faction(actorUUID, 330016) or is_in_faction(actorUUID, 330018) %}
-As the court of {{ holdName }}, {{ subj }} may also pardon it: when {{ actor.name }} is truly persuaded (a false accusation, a debt the hold owes {{ playerName }}, the jarl's own word), the charge is struck from the books{% if _actionsOffered %}: select the **Arrest** action category, then **PardonBounty**{% endif %}. A pardon is the court's to grant, not a favor given for the asking.
+As the court of {{ holdName }}, {{ subj }} may also pardon it: when {{ actor.name }} is truly persuaded (a false accusation, a debt the hold owes {{ playerName }}, the jarl's own word), the charge is struck from the books{% if _actionsOffered %}: {% if _v2 %}use the **pardon their bounty** action{% else %}select the **Arrest** action category, then **PardonBounty**{% endif %}{% endif %}. A pardon is the court's to grant, not a favor given for the asking.
 {% endif %}
 {% if bounty >= 1000 %}
 This is a serious bounty. {{ actor.name }} considers {{ playerName }} a dangerous criminal who should be arrested immediately.

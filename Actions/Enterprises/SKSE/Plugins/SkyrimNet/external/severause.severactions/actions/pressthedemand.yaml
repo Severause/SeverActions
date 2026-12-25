@@ -1,6 +1,11 @@
 customCategory: sa_taxes
 name: PressTheDemand
 description: "Use when {{ player.name }} refuses the Final Audit outright, mocks or denies the Treasury's authority, threatens the detail or draws a weapon, or is still dodging after the second and final demand. The detail attacks {{ player.name }}: the audit ends in blood and cannot be undone. Not while {{ player.name }} is still answering or asking about the assessment. The General's call; his escort acts only if he has fallen."
+version: 2
+label: enforce the audit
+summary: "The audit detail attacks the player, who has refused the Final Audit outright."
+category: combat
+risk: high
 questEditorId: SeverActions
 scriptName: SeverActions_Enterprises
 executionFunctionName: PressTheDemand

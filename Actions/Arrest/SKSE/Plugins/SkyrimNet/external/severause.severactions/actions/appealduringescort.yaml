@@ -1,6 +1,11 @@
 customCategory: arrest
 name: AppealDuringEscort
 description: "Only for a prisoner being marched to jail: the speaker calls on the escorting guard to stop and hear a plea (innocence, a bribe, mercy). The march halts while the guard listens, then the guard frees them or marches on. One chance per arrest: use it in the line where the speaker starts that plea, not for protests, curses or complaints along the way."
+version: 2
+label: plead with the guard
+summary: "A prisoner being marched to jail calls on the guard to stop and hear a plea."
+category: combat
+risk: normal
 questEditorId: SeverActions
 scriptName: SeverActions_Arrest
 executionFunctionName: AppealDuringEscort_Internal

@@ -1,6 +1,11 @@
 customCategory: sa_campchallenge
 name: LetThemPass
 description: "Only for the outlaw who stopped {{ player.name }} at their camp: the final verdict once the speaker has heard enough, when the answer holds up, {{ player.name }} seems useful or harmless, or a fight is not worth it. The speaker lowers their weapon and {{ player.name }} may move about the camp for this visit. Not while still questioning."
+version: 2
+label: let them pass
+summary: "The outlaw questioning the player decides they may move about the camp."
+category: combat
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Combat
 executionFunctionName: LetThemPass_Execute

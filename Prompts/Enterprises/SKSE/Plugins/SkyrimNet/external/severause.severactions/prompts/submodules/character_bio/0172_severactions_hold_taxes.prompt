@@ -2,6 +2,7 @@
 {# The jarl's hold tax: "you" in the jarl's own speaker modes, third person in the drill-down and as a listener. Each
    action pointer renders only where the jarl can choose the action (NPC dialogue and the drill-down). #}
 {% set _actionsOffered = render_mode == "action" or (render_mode == "full" and default(responseTarget.type, "none") != "none") %}
+{% set _v2 = sever_actions_v2(actorUUID) != "" %}
 {% if isValidActor(actorUUID) %}
 {% set tax_ctx = hold_tax_rate(actorUUID) %}
 {% if tax_ctx != "" and not exists("stealthHiddenPlayer") %}
@@ -10,12 +11,12 @@
 {% if render_mode == "dialogue_target" or render_mode == "action" %}
 - As Jarl, {{ decnpc(actorUUID).name }} sets this tax and may ease or raise it.
 {% if render_mode == "action" %}
-- When {{ decnpc(actorUUID).name }} decides in this exchange to ease or raise it, select the **Taxes** action category, then **GrantTaxRelief** to ease it or **RaiseHoldTaxes** to raise it.
+- When {{ decnpc(actorUUID).name }} decides in this exchange to ease or raise it, {% if _v2 %}use the **lower their taxes** action to ease it or **raise their taxes** to raise it{% else %}select the **Taxes** action category, then **GrantTaxRelief** to ease it or **RaiseHoldTaxes** to raise it{% endif %}.
 {% endif %}
 {% else %}
 - As Jarl, you set this tax on {{ player.name }}'s enterprises. A respectful, well-argued petition or real service to the hold may move you to ease it; insults, threats or brazen behavior may move you to raise it. Whether to budge, and which way, is your own judgment.
 {% if _actionsOffered %}
-- When you decide in this exchange, select the **Taxes** action category, then **GrantTaxRelief** or **RaiseHoldTaxes**.
+- When you decide in this exchange, {% if _v2 %}use the **lower their taxes** or **raise their taxes** action{% else %}select the **Taxes** action category, then **GrantTaxRelief** or **RaiseHoldTaxes**{% endif %}.
 {% endif %}
 {% endif %}
 {% endif %}

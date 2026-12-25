@@ -1,6 +1,11 @@
 customCategory: outfit
 name: SaveOutfitPreset
 description: "Use when the speaker is asked, or decides, in this line to keep what they are wearing right now as a named outfit to change back into later. Saves every piece of clothing and armor they have on under a short name; reusing a name replaces that outfit. Not for merely liking or praising an outfit, and not for changing clothes."
+version: 2
+label: save this outfit
+summary: "Remember what the speaker is wearing now as a named outfit."
+category: items
+risk: normal
 questEditorId: SeverActions
 scriptName: SeverActions_Outfit
 executionFunctionName: SaveOutfitPreset_Execute
@@ -10,6 +15,8 @@ parameterMapping:
     description: the actor naming the outfit they're wearing
   - type: dynamic
     name: presetName
+    slot: outfit_name
+    kind: text
     description: "a short name to recall it by, one or two words (e.g. 'home', 'combat', 'formal')"
 enabled: true
 eligibilityRules:

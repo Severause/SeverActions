@@ -1,6 +1,11 @@
 customCategory: employment
 name: DismissSteward
 description: "Use when {{ player.name }} relieves the speaker of their hold stewardship, in this exchange. The vault's gold goes to {{ player.name }} at once; the speaker stays a retainer at their old work, and the hold's retainers keep their own takings until a new steward is named. Not for a complaint, a warning, or thinking aloud about replacing them."
+version: 2
+label: step down as steward
+summary: "The player has relieved the speaker of the stewardship, so they give it up now, whether or not they like it."
+category: economy
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Enterprises
 executionFunctionName: DismissSteward

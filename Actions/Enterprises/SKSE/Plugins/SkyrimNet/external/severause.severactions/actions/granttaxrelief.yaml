@@ -1,6 +1,11 @@
 customCategory: sa_taxes
 name: GrantTaxRelief
 description: "Use when the speaker, as jarl, decides in this line to ease the hold's tax on {{ player.name }}'s businesses because {{ player.name }} argued it well, served the hold, or earned real goodwill. Lowers the rate by about 5 points. Not for flattery alone, a request still being weighed, or perhaps-in-time; at most once per conversation."
+version: 2
+label: lower their taxes
+summary: "The jarl eases the hold's tax on the player's businesses."
+category: economy
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Enterprises
 executionFunctionName: GrantTaxRelief

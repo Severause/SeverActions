@@ -1,6 +1,11 @@
 customCategory: sa_outlawcamp
 name: RenounceCampOath
 description: "Use when the speaker, chief of a camp sworn to {{ player.name }}, breaks the oath in this line because {{ player.name }} betrayed the camp, killed its people, took what was theirs or shamed the chief past bearing. The camp leaves service and every member turns hostile at once: a real fight that cannot be undone. Not for grumbling, hard bargaining, a warning or a threat of what they will do."
+version: 2
+label: break the oath
+summary: "The chief breaks the camp's oath to the player and every member turns hostile."
+category: relationships
+risk: high
 questEditorId: SeverActions
 scriptName: SeverActions_Enterprises
 executionFunctionName: RenounceCampOath
@@ -30,12 +35,11 @@ eligibilityRules:
     logicalOperator: "AND"
     required: true
   - conditions:
-      # Only the chief speaks for the camp — string-compared "1", never a
-      # JSON bool (custom decorators are string-compared by the checker).
+      # Only the chief speaks for the camp. Check for a nonempty flag to avoid numeric coercion.
       - decoratorName: "sever_camp_is_leader"
         arguments: ["currentActor"]
-        comparisonOperator: "=="
-        expectedValue: "1"
+        comparisonOperator: "!="
+        expectedValue: ""
     logicalOperator: "AND"
     required: true
   - conditions:

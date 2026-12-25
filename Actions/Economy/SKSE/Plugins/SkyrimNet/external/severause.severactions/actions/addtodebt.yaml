@@ -1,6 +1,11 @@
 customCategory: economy
 name: AddToDebt
 description: "Use when the speaker adds a new charge to a tab this person already owes them (another round, another repair, a fee) in this exchange: another NPC must accept it, while {{ player.name }} is asked to confirm, so the speaker may charge their tab unasked. Not to open a first tab (CreateDebt). Not for an item handed over on credit: giving the item adds its value to the tab by itself, so charging it here bills it twice."
+version: 2
+label: add to their tab
+summary: "Add a new charge to a tab this person already owes the speaker."
+category: economy
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Debt
 executionFunctionName: AddToDebt_Execute
@@ -10,12 +15,20 @@ parameterMapping:
     description: the actor adding the charge — the merchant ringing up another round, the smith logging another repair
   - type: dynamic
     name: debtor
+    slot: debtor
+    kind: actor
+    infer: true
     description: "who owes the tab: exact name as listed in Nearby Actors, or the player's name"
   - type: dynamic
     name: amount
+    slot: gold
+    kind: number
+    min: 1
     description: "gold to add, a whole number above 0"
   - type: dynamic
     name: reason
+    slot: which_tab
+    kind: text
     # optional is load-bearing: "leave empty" invites the LLM to omit the
     # key, and an omitted required key aborts execution at SkyrimNet's
     # missing-parameter check, so the tab is never charged.

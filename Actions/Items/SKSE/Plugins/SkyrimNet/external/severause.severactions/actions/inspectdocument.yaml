@@ -1,0 +1,58 @@
+customCategory: items
+name: InspectDocument
+description: Check a specific book, letter, writ or note in the speaker's OWN inventory to answer the player's question about its contents or give an opinion. A brief agreement to check it now counts. Use ReadBook for reading aloud and TakeItem for a new handoff. Skip casual mentions and completed checks.
+version: 2
+label: check a document
+summary: "Look at a book, letter or note the speaker carries to answer a question about it."
+category: items
+risk: normal
+questEditorId: SeverActions
+scriptName: SeverActions_Loot
+executionFunctionName: InspectDocument_Execute
+parameterMapping:
+  - type: speaker
+    name: akActor
+    description: the person checking their own pack
+  - type: dynamic
+    name: bookName
+    slot: document
+    kind: text
+    description: Use the title or its distinctive words exactly as mentioned. If unnamed, use just letter, note, book, writ or document. Keep only the identifying words, without added dates or ownership phrases. Never guess a title.
+enabled: true
+eligibilityRules:
+  - conditions:
+      - decoratorName: "is_in_combat"
+        arguments: ["currentActor"]
+        comparisonOperator: "=="
+        expectedValue: false
+    logicalOperator: "AND"
+    required: true
+  - conditions:
+      - decoratorName: "sever_in_scene"
+        arguments: ["currentActor"]
+        comparisonOperator: "=="
+        expectedValue: ""
+    logicalOperator: "AND"
+    required: true
+  - conditions:
+      # Not while already reading aloud: SeverActions_ReadingBook is 1 or 2 during a read (SeverActions_Loot).
+      - decoratorName: "papyrus_util"
+        arguments: ["GetIntValue", "currentActor", "SeverActions_ReadingBook", 0]
+        comparisonOperator: "=="
+        expectedValue: 0
+    logicalOperator: "AND"
+    required: true
+  - conditions:
+      # A BOUND captive cannot act. Hands tied, held, going nowhere - and an
+      # LLM handed an action it cannot use will call it every round anyway
+      # (owner report 2026-09-07). Custom decorator, so a STRING compare:
+      # "" = not a victim -> eligible. Speech and internal bookkeeping are
+      # deliberately exempt from this sweep: AppealDuringEscort (its speaker
+      # IS the prisoner), ModifyArousal and ModifyArousalSLO. See the
+      # is_kidnap_victim bullet in CLAUDE.md.
+      - decoratorName: "is_kidnap_victim"
+        arguments: ["currentActor"]
+        comparisonOperator: "=="
+        expectedValue: ""
+    logicalOperator: "AND"
+    required: true

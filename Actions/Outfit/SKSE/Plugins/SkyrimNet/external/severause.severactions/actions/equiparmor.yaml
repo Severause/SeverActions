@@ -1,6 +1,11 @@
 customCategory: outfit
 name: EquipArmor
 description: "Use when the speaker puts on specific things from their own pack right now, because {{ player.name }} asked or they chose to: buckling on gauntlets before a fight, a circlet to meet a Jarl. Equips the named armor, clothing, weapon, torch or ammo they carry; several can be named. Not for a saved outfit (ApplyOutfitPreset), putting back everything they took off (GetDressed), or items they do not have."
+version: 2
+label: put on gear
+summary: "Put on named clothing, armor or weapons the speaker carries."
+category: items
+risk: normal
 questEditorId: SeverActions
 scriptName: SeverActions_Outfit
 executionFunctionName: EquipMultipleItems_Execute
@@ -10,6 +15,11 @@ parameterMapping:
     description: the actor pulling gear on
   - type: dynamic
     name: itemNames
+    slot: items
+    kind: choice
+    choicesFrom: 'sever_pick_wearables(npc.UUID)'
+    many: true
+    open: true
     description: "what to put on, by item name, comma-separated for several (e.g. 'steel gauntlets, iron helmet'); only things the speaker carries"
 enabled: true
 eligibilityRules:

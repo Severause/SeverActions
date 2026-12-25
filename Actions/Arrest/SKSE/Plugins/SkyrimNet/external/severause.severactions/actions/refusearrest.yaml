@@ -1,6 +1,11 @@
 customCategory: arrest
 name: RefuseArrest
 description: "Only for a companion a guard has stopped over their bounty: in this line the speaker refuses to be taken and fights back (draws a weapon on the guard, strikes them, or makes to break away by force). The guard fights them, their bounty grows, and if beaten they go to jail anyway. Not for arguing the charge or refusing to pay; only an open refusal to go."
+version: 2
+label: resist arrest
+summary: "A companion stopped over a bounty refuses to be taken and fights the guard."
+category: combat
+risk: high
 questEditorId: SeverActions
 scriptName: SeverActions_ArrestPlayer
 executionFunctionName: RefuseArrest_Internal

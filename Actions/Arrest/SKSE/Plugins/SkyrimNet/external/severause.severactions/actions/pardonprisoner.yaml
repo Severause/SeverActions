@@ -1,6 +1,11 @@
 customCategory: arrest
 name: PardonPrisoner
 description: "Use when the speaker, a jarl or housecarl, orders someone held in this hold's cells set free in this line, wherever the prisoner is (a pardon, charges dropped, a sentence cut short, a favor granted): word goes down to the jailers and the prisoner walks free. Not for a promise to think it over. A prisoner brought before the speaker for judgment is OrderRelease; a guard at the cell lets them out with FreeFromJail."
+version: 2
+label: order a pardon
+summary: "A jarl or housecarl orders someone held in this hold's cells set free, wherever they are."
+category: world
+risk: high
 questEditorId: SeverActions
 scriptName: SeverActions_Arrest
 executionFunctionName: PardonPrisoner_Internal
@@ -10,6 +15,8 @@ parameterMapping:
     description: the jarl or housecarl giving the order
   - type: dynamic
     name: prisonerName
+    slot: prisoner
+    kind: text
     description: "name of the prisoner to free, as held in the speaker's jail (they need not be nearby); never the player"
 enabled: true
 defaultPriority: 8

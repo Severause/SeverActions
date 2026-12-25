@@ -1,6 +1,11 @@
 customCategory: employment
 name: GrantRetainerRaise
 description: "Use when {{ player.name }} clearly commits, in this exchange, to better pay or easier terms for the speaker: the raise they asked for, refused terms made good, or a smaller tribute cut. The wage or split changes now; skimming or withholding stops and any notice to quit is withdrawn. Not for we'll-see or later (at best ReassureRetainer), or a counter-offer below what they asked (NegotiateTerms). Does nothing for an enslaved retainer, who has no wage or cut."
+version: 2
+label: accept the raise
+summary: "Take the better pay or easier terms the player has just agreed to."
+category: economy
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Enterprises
 executionFunctionName: GrantRetainerRaise

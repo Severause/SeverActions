@@ -1,6 +1,12 @@
 customCategory: employment
 name: ReassureRetainer
 description: "Use when {{ player.name }}, face to face, sincerely takes up the speaker's grievance about their work: an apology, a real promise, an honest reckoning, with no change to pay or terms. On fair terms it clears the air and withdraws a notice to quit; on coerced terms it only cows them for a week. Not for flattery, platitudes or small talk; a firm commitment to better pay is GrantRetainerRaise. Use this or BrushOffRetainer at most once per conversation."
+version: 2
+label: feel reassured
+summary: "The player has just sincerely taken up the speaker's grievance, with no change to pay."
+category: economy
+risk: normal
+minConfidence: 0
 questEditorId: SeverActions
 scriptName: SeverActions_Enterprises
 executionFunctionName: ReassureRetainer

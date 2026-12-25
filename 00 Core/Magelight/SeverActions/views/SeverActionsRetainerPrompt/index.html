@@ -422,6 +422,7 @@
         </div>
         <div class="ret-actions" id="actions">
           <button type="button" class="ret-btn ret-btn--confirm" id="btn-confirm" data-i18n="hire">Hire</button>
+          <button type="button" class="ret-btn" id="btn-travel" style="display:none; flex:2">Travel with me instead</button>
           <button type="button" class="ret-btn" id="btn-decline" data-i18n="notNow">Not now</button>
         </div>
         <div class="ret-timer" aria-hidden="true">
@@ -435,18 +436,20 @@
       //
       // IN  -- window.receiveRetainerPromptData({
       //          npcName, namedPlace, jobs:[...], jobDescs:[...],
-      //          arrangements:[...], allLocations:[...], timeoutMs, strings })
+      //          arrangements:[...], allLocations:[...], timeoutMs, strings,
+      //          prefillCustomName, prefillWage, joinFee })
       //          (namedPlace prefills the Workplace field; allLocations feeds
       //           the type-ahead autocomplete — the closest few are shown;
       //           strings: the DLL's popup.retainer.* text in the UI language,
       //           by short key.)
       // OUT -- window.retainerPromptChoice(JSON.stringify({
       //          choice, location, placeName, job, arrangement, wage, cut, note }))
-      //         choice in { "confirm", "decline" }
+      //         choice in { "confirm", "travel", "decline" }
       //         location in { "here" (blank box), "named" (typed/prefilled) }
       //
-      // Only "confirm" (Hire) does anything: it places the work marker at the
-      // chosen location AND hires the retainer. "decline" (Not now), timeout,
+      // "confirm" (Hire) places the work marker at the chosen location AND hires
+      // the retainer. "travel" (shown when joinFee > 0) hires nobody and asks for
+      // the companion agreement instead. "decline" (Not now), timeout,
       // and Escape are full cancels — nothing is placed or hired.
 
       (function () {
@@ -467,6 +470,8 @@
         var wageHint  = document.getElementById('wageHint');
         var noteE     = document.getElementById('note');
         var confirmB  = document.getElementById('btn-confirm');
+        var travelB   = document.getElementById('btn-travel');
+        var joinFee   = 0;          // > 0 offers "Travel with me instead"
         var declineB  = document.getElementById('btn-decline');
         var timerFill = document.getElementById('timer-fill');
         var autoHandle = null;
@@ -524,6 +529,7 @@
             wageHint.textContent = S('cutHint', '5-95, blank = {cut}%', { cut: defCut });
           }
           wageE.value = '';
+          syncTravelRow();
         }
 
         // Generic single-select pill group. defs: [{label, onPick}], initial idx.
@@ -598,6 +604,22 @@
           close();
         }
 
+        // The one-time fee: the wage box when the player typed one, else what was agreed.
+        function travelFee() {
+          var typed = parseInt(wageE.value, 10);
+          return needsWage() && typed >= 1 && typed <= 100000 ? typed : joinFee;
+        }
+
+        function syncTravelRow() {
+          travelB.style.display = joinFee > 0 ? '' : 'none';
+          travelB.textContent = S('travelInstead', 'Travel with me instead ({fee} gold, once)', { fee: travelFee() });
+        }
+
+        function sendTravel() {
+          postChoice({ choice: 'travel', wage: travelFee() });
+          close();
+        }
+
         function sendDecline() {
           var p = locFields();
           p.choice = 'decline';
@@ -606,6 +628,8 @@
         }
 
         confirmB.addEventListener('click', sendConfirm);
+        travelB.addEventListener('click', sendTravel);
+        wageE.addEventListener('input', syncTravelRow);
         declineB.addEventListener('click', sendDecline);
 
         // ── Workplace autocomplete ────────────────────────────────────────
@@ -748,6 +772,7 @@
             .split('{name}').map(escapeHtml).join(nameHtml);
 
           jobDescs = payload.jobDescLabels || payload.jobDescs || [];
+          joinFee = payload.joinFee > 0 ? payload.joinFee : 0;
           allLocations = payload.allLocations || [];
           noteE.value = '';
           customNameE.value = '';
@@ -767,6 +792,9 @@
           buildJobPills(jobs, matchIndex(jobs, payload.prefillJob), payload.jobLabels);
           buildArrPills(arrs, matchIndex(arrs, payload.prefillArrangement), payload.arrangementLabels);
           syncWageRow();
+          customNameE.value = (payload.prefillCustomName || '').toString();
+          if (payload.prefillWage > 0 && needsWage()) wageE.value = payload.prefillWage;
+          syncTravelRow();
 
           // Restart drain bar.
           var clone = timerFill.cloneNode(true);

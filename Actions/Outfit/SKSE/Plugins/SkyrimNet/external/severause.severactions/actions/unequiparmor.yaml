@@ -1,6 +1,11 @@
 customCategory: outfit
 name: UnequipArmor
 description: "Use when the speaker takes off specific things they are wearing or holding right now, asked to or by their own choice: a chafing helmet, bloody gauntlets, a weapon put away. Removes the named items; several can be named. Not for stripping everything (Undress) or handing items to someone (Items)."
+version: 2
+label: take off gear
+summary: "Take off or put away named things the speaker is wearing or holding."
+category: items
+risk: normal
 questEditorId: SeverActions
 scriptName: SeverActions_Outfit
 executionFunctionName: UnequipMultipleItems_Execute
@@ -10,6 +15,11 @@ parameterMapping:
     description: the actor taking pieces of gear off
   - type: dynamic
     name: itemNames
+    slot: items
+    kind: choice
+    choicesFrom: 'sever_pick_worn(npc.UUID)'
+    many: true
+    open: true
     description: "what to take off, by item name, comma-separated for several (e.g. 'steel gauntlets, iron helmet'); only things the speaker has on"
 enabled: true
 eligibilityRules:

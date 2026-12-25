@@ -1,6 +1,11 @@
 customCategory: arrest
 name: AcceptEscortPlea
 description: "Only for the guard marching a prisoner to jail, after the prisoner stopped the march to plead: the guard is won over (convinced, bought or moved to mercy) and lets them go on the spot, cuffs off. Give this verdict once the plea has been heard; while still listening, just talk (the march resumes on its own after about a minute). Not won over: RejectEscortPlea."
+version: 2
+label: let the prisoner go
+summary: "The escorting guard is won over by the prisoner's plea and frees them on the spot."
+category: combat
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Arrest
 executionFunctionName: AcceptEscortPlea_Internal

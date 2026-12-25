@@ -1007,7 +1007,12 @@ Bool Function BeginParley(Actor akGuard, Actor akSuspect, Faction akJurisdiction
         EndIf
     EndIf
     If refusal == "" && crime == None
-        refusal = suspectName + " owes nothing here: " + guardName + " must charge them first (select the Arrest action category, then AddBountyToNPC)."
+        String chargeWith = "select the Arrest action category, then AddBountyToNPC"
+        If SeverActionsNativeExt2.Kernel_SkyrimNetApiVersion() >= 22
+            ; SkyrimNet 1.5 offers actions by label (ActionsV2.h)
+            chargeWith = "use the **charge someone here** action"
+        EndIf
+        refusal = suspectName + " owes nothing here: " + guardName + " must charge them first (" + chargeWith + ")."
     ElseIf refusal == "" && jail == None
         refusal = guardName + " has no jail to take " + suspectName + " to."
     EndIf

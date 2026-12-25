@@ -1,6 +1,11 @@
 customCategory: arrest
 name: RejectEscortPlea
 description: "Only for the guard marching a prisoner to jail, after the prisoner stopped the march to plead: the guard is not moved (story too thin, bribe too cheap) and the march to the cells resumes. Give this verdict once the plea has been heard; while still listening, just talk. Won over instead: AcceptEscortPlea."
+version: 2
+label: march them on
+summary: "The escorting guard is not moved by the prisoner's plea and marches on to the cells."
+category: combat
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Arrest
 executionFunctionName: RejectEscortPlea_Internal

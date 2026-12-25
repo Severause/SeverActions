@@ -3,8 +3,8 @@
 {% if actorUUID and actorUUID != 0 %}
 {% set actor = decnpc(actorUUID) %}
 {% if actor and actor.UUID %}
-{% set is_fol = is_follower(actorUUID) or is_sever_follower(actorUUID) != "" %}
-{% set was_follower = sever_was_follower(actor.UUID) != "" %}
+{% set is_fol = is_follower(actorUUID) or is_sever_follower(actorUUID) == "true" %}
+{% set was_follower = sever_was_follower(actor.UUID) == "true" %}
 {% set home_loc = default(sever_home(actor.UUID), "") %}
 {% set story_place = sever_story_place(actor.UUID) %}
 {# Homed NPCs who never followed get off-screen life too (CheckOffScreenLifeEvents

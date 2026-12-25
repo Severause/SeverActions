@@ -1,6 +1,11 @@
 customCategory: arrest
 name: AcceptPersuasion
 description: "Only for the guard confronting {{ player.name }} over a bounty after {{ player.name }} chose to talk their way out: the case truly convinces them (mistaken identity, a lying witness, an account that holds up better than the charge). The guard lets {{ player.name }} go and this hold's bounty is wiped. Give this verdict once the case has been made; while still listening, just talk. Unconvinced: RejectPersuasion."
+version: 2
+label: accept their explanation
+summary: "The guard is convinced by the player's case and drops the bounty."
+category: combat
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_ArrestPlayer
 executionFunctionName: AcceptPersuasion_Internal

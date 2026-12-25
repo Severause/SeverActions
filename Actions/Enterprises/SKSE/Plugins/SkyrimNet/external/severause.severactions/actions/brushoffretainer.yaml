@@ -1,6 +1,12 @@
 customCategory: employment
 name: BrushOffRetainer
 description: "Use when {{ player.name }}, face to face, waves away, mocks or threatens the speaker's grievance about their work, or answers it with hollow words and a change of subject. The grievance hardens: morale drops, a free retainer may give notice on the spot, a tribute payer turns openly defiant. Not for small talk that never touches the grievance. Use this or ReassureRetainer at most once per conversation."
+version: 2
+label: feel brushed off
+summary: "The player has just waved away or mocked the speaker's grievance about their work."
+category: economy
+risk: normal
+minConfidence: 0
 questEditorId: SeverActions
 scriptName: SeverActions_Enterprises
 executionFunctionName: BrushOffRetainer

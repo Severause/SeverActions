@@ -555,6 +555,9 @@ Bool Function HireRetainer(Actor akActor, String job, String arrangement)
     If !akActor
         Return false
     EndIf
+    If SeverActionsNativeExt2.Agreement_Blocks(akActor, "hire")
+        Return false
+    EndIf
     ; In service only: a Deserted row is an ended job the hire replaces (VentureStore::Add), and
     ; hireretainer.yaml offers it (retainer_status is "" for a deserter). A Hostile row is never
     ; offered, and the hire itself refuses one.

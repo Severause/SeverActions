@@ -1,6 +1,11 @@
 customCategory: sa_campchallenge
 name: RunThemOff
 description: "Only for the outlaw who stopped {{ player.name }} at their camp: the final verdict once the speaker has heard enough, when the answer is an insult, an evasion or a lie, or the speaker simply wants them gone. The speaker attacks and the whole camp joins in; it cannot be undone. Not while still sizing them up or trading words; one hard word is not yet this verdict."
+version: 2
+label: attack the intruder
+summary: "The outlaw questioning the player decides to attack, and the whole camp joins in."
+category: combat
+risk: high
 questEditorId: SeverActions
 scriptName: SeverActions_Combat
 executionFunctionName: RunThemOff_Execute

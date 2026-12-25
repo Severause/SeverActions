@@ -1,6 +1,11 @@
 customCategory: sa_taxes
 name: RaiseHoldTaxes
 description: "Use when the speaker, as jarl, decides in this line to raise the hold's tax on {{ player.name }}'s businesses as a real punishment: {{ player.name }} insulted, threatened or defied them, or their enterprises take too much from the hold. Raises the rate by about 5 points, and it lasts. Not for irritation, disagreement, or a warning of what the jarl might do."
+version: 2
+label: raise their taxes
+summary: "The jarl raises the hold's tax on the player's businesses as a punishment."
+category: economy
+risk: high
 questEditorId: SeverActions
 scriptName: SeverActions_Enterprises
 executionFunctionName: RaiseHoldTaxes

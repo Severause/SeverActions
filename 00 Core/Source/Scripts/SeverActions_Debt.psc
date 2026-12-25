@@ -59,13 +59,15 @@ Function Maintenance()
     MigrateFromStorageUtilIfNeeded()
     DrainLegacySummaryKeys()
 
-    ; The ledger's per-debt Pay / Forgive buttons. The old name-keyed Clear has
+    ; The ledger's Pay, Forgive and End agreement buttons. The old name-keyed Clear has
     ; no sender any more, so its registration is dropped.
     UnRegisterForModEvent("SeverActions_PrismaClearDebt")
     UnRegisterForModEvent("SeverActions_MagelightPayDebt")
     RegisterForModEvent("SeverActions_MagelightPayDebt", "OnPrismaPayDebt")
     UnRegisterForModEvent("SeverActions_MagelightForgiveDebt")
     RegisterForModEvent("SeverActions_MagelightForgiveDebt", "OnPrismaForgiveDebt")
+    UnRegisterForModEvent("SeverActions_MagelightEndRecurringDebt")
+    RegisterForModEvent("SeverActions_MagelightEndRecurringDebt", "OnEndRecurringDebt")
 
     ; Short first wake so the chain acknowledges inside Init's K4 watchdog window;
     ; then every two minutes (DebtStore::Tick is game-time based).
@@ -149,12 +151,17 @@ Event OnPrismaPayDebt(String eventName, String strArg, Float numArg, Form sender
         Debug.Notification(SeverActionsNativeExt2.Native_L10nFmt("debt.youDontHaveGold", ("" + creditor.GetDisplayName())))
         Return
     EndIf
-    player.RemoveItem(gold, pay, true)
-    creditor.AddItem(gold, pay, true)
-    Int newAmount = SeverActionsNativeExt.Native_Debt_ModifyAmount(debtId, -pay)
-    If newAmount <= 0
-        SeverActionsNativeExt.Native_Debt_Remove(debtId)
-        SkyrimNetApi.RegisterEvent("debt_settled", player.GetDisplayName() + " paid off their " + amount + " gold debt with " + creditor.GetDisplayName(), creditor, player)
+    ; A second click can arrive after this row was settled. Transfer only the
+    ; reduction the store actually accepted, and never delete a paid-up schedule.
+    Int[] change = SeverActionsNativeExt2.Debt_ApplyChange(debtId, -pay)
+    If change.Length != 2
+        Return
+    EndIf
+    pay = -change[0]
+    Int newAmount = change[1]
+    player.RemoveItem(gold, pay, true, creditor)
+    If newAmount == 0
+        SkyrimNetApi.RegisterEvent("debt_settled", player.GetDisplayName() + " paid off their " + pay + " gold debt with " + creditor.GetDisplayName(), creditor, player)
         Debug.Notification(SeverActionsNativeExt2.Native_L10nFmt("debt.paidGoldToSettled", ("" + pay), ("" + creditor.GetDisplayName())))
     Else
         SkyrimNetApi.RegisterEvent("debt_partial_payment", player.GetDisplayName() + " paid " + pay + " gold toward debt with " + creditor.GetDisplayName() + " (" + newAmount + " remaining)", creditor, player)
@@ -166,7 +173,7 @@ Event OnPrismaPayDebt(String eventName, String strArg, Float numArg, Form sender
 EndEvent
 
 Event OnPrismaForgiveDebt(String eventName, String strArg, Float numArg, Form sender)
-    {The ledger's Forgive button: cancel ONE debt owed to the player. No gold moves;
+    {The ledger's Forgive button: waive ONE balance. Future charges continue. No gold moves;
      fires the same debt_forgiven event as the in-dialogue forgive.}
     Int debtId = _ParseDebtIdFromPrisma(strArg)
     If debtId <= 0
@@ -180,12 +187,38 @@ Event OnPrismaForgiveDebt(String eventName, String strArg, Float numArg, Form se
         Return
     EndIf
     Int amount = SeverActionsNativeExt.Native_Debt_GetAmount(debtId)
-    SeverActionsNativeExt.Native_Debt_Remove(debtId)
+    If amount <= 0
+        Return
+    EndIf
+    Int[] change = SeverActionsNativeExt2.Debt_ApplyChange(debtId, -amount, true)
+    If change.Length != 2
+        Return
+    EndIf
+    amount = -change[0]
     SkyrimNetApi.RegisterEvent("debt_forgiven", player.GetDisplayName() + " forgave " + debtor.GetDisplayName() + "'s debt of " + amount + " gold", player, debtor)
     Debug.Notification(SeverActionsNativeExt2.Native_L10nFmt("debt.forgaveDebtOf", ("" + debtor.GetDisplayName()), ("" + amount)))
     SyncDebtFactionsForActor(player)
     SyncDebtFactionsForActor(debtor)
     DebugMsg("OnPrismaForgiveDebt: id=" + debtId + " amount=" + amount)
+EndEvent
+
+Event OnEndRecurringDebt(String eventName, String strArg, Float numArg, Form sender)
+    {Only the player's own ledger rows may be ended here. No gold changes hands.}
+    Int id = _ParseDebtIdFromPrisma(strArg)
+    Actor creditor = SeverActionsNativeExt.Native_Debt_GetCreditor(id)
+    Actor debtor = SeverActionsNativeExt.Native_Debt_GetDebtor(id)
+    Actor player = Game.GetPlayer()
+    If !creditor || !debtor || (creditor != player && debtor != player)
+        Return
+    EndIf
+    String reason = SeverActionsNativeExt.Native_Debt_GetReason(id)
+    Int remaining = SeverActionsNativeExt2.Debt_EndAgreement(id, creditor, debtor)
+    If remaining < 0
+        Return
+    EndIf
+    SyncDebtFactionsForActor(creditor)
+    SyncDebtFactionsForActor(debtor)
+    SkyrimNetApi.RegisterEvent("debt_recurring_ended", debtor.GetDisplayName() + "'s regular payments to " + creditor.GetDisplayName() + " for " + reason + " have ended. Outstanding balance: " + remaining + " gold.", creditor, debtor)
 EndEvent
 
 ; ===== MIGRATION: legacy StorageUtil slots -> the native store =====
@@ -415,56 +448,28 @@ Bool Function RemoveDebt(Int debtId)
 EndFunction
 
 Bool Function ModifyDebtAmount(Int debtId, Int deltaAmount)
-    {Change a debt's amount by deltaAmount (native removes it at 0 or below and clamps
-     a rise at the credit limit) and fire debt_credit_limit_reached when the limit is
-     hit. Returns false for id <= 0 or a debt already at its limit (no change); an
-     unknown id returns true, since native answers 0 for it.}
-    If debtId <= 0
-        Return false
-    EndIf
+    {Compatibility entry point. No event for a missing id or a rejected change.}
+    Int[] change = _ApplyChange(debtId, deltaAmount)
+    Return change.Length == 2
+EndFunction
 
-    ; Snapshot the parties BEFORE the change: a debt that reaches 0 is erased, and
-    ; the factions must still be synced for both.
-    Actor preCreditor = SeverActionsNativeExt.Native_Debt_GetCreditor(debtId)
-    Actor preDebtor   = SeverActionsNativeExt.Native_Debt_GetDebtor(debtId)
-
-    Int newAmount = SeverActionsNativeExt.Native_Debt_ModifyAmount(debtId, deltaAmount)
-    If newAmount < 0
-        ; Already at credit limit — fire the limit-reached event so the NPC reacts.
-        If preCreditor && preDebtor
+Int[] Function _ApplyChange(Int debtId, Int delta)
+    Actor creditor = SeverActionsNativeExt.Native_Debt_GetCreditor(debtId)
+    Actor debtor = SeverActionsNativeExt.Native_Debt_GetDebtor(debtId)
+    Int[] change = SeverActionsNativeExt2.Debt_ApplyChange(debtId, delta)
+    If change.Length == 2
+        SyncDebtFactionsForActor(creditor)
+        SyncDebtFactionsForActor(debtor)
+        Int limit = SeverActionsNativeExt.Native_Debt_GetCreditLimit(debtId)
+        If creditor && debtor && change[0] > 0 && limit > 0 && change[1] >= limit
             String reason = SeverActionsNativeExt.Native_Debt_GetReason(debtId)
-            Int creditLimit = SeverActionsNativeExt.Native_Debt_GetCreditLimit(debtId)
             SkyrimNetApi.RegisterShortLivedEvent( \
                 "debt_" + debtId + "_limit", "debt_credit_limit_reached", \
-                preDebtor.GetDisplayName() + " has reached the " + creditLimit + " gold credit limit with " + preCreditor.GetDisplayName() + " for " + reason, \
-                "", 300000, preCreditor, preDebtor)
-        EndIf
-        DebugMsg("ModifyDebtAmount: credit limit reached on debt #" + debtId)
-        Return false
-    EndIf
-
-    Actor creditor2 = preCreditor
-    Actor debtor2   = preDebtor
-    If creditor2
-        SyncDebtFactionsForActor(creditor2)
-    EndIf
-    If debtor2
-        SyncDebtFactionsForActor(debtor2)
-    EndIf
-
-    ; This change reached the limit.
-    If creditor2 && debtor2 && newAmount > 0
-        Int creditLimit2 = SeverActionsNativeExt.Native_Debt_GetCreditLimit(debtId)
-        If creditLimit2 > 0 && newAmount >= creditLimit2
-            String reason2 = SeverActionsNativeExt.Native_Debt_GetReason(debtId)
-            SkyrimNetApi.RegisterShortLivedEvent( \
-                "debt_" + debtId + "_limit", "debt_credit_limit_reached", \
-                debtor2.GetDisplayName() + " has reached the " + creditLimit2 + " gold credit limit with " + creditor2.GetDisplayName() + " for " + reason2, \
-                "", 300000, creditor2, debtor2)
+                debtor.GetDisplayName() + " has reached the " + limit + " gold credit limit with " + creditor.GetDisplayName() + " for " + reason, \
+                "", 300000, creditor, debtor)
         EndIf
     EndIf
-
-    Return true
+    Return change
 EndFunction
 
 ; ===== FORMATTING HELPERS =====
@@ -616,27 +621,9 @@ Function SyncDebtFactionsForActor(Actor akActor)
         Return
     EndIf
 
-    Bool isAnyCreditor = false
-    Bool isAnyDebtor   = false
-    Int[] ids = SeverActionsNativeExt.Native_Debt_GetAllIDs()
-    Int n = ids.Length
-    Int i = 0
-    While i < n
-        Int debtId = ids[i]
-        Actor creditor = SeverActionsNativeExt.Native_Debt_GetCreditor(debtId)
-        Actor debtor   = SeverActionsNativeExt.Native_Debt_GetDebtor(debtId)
-        If creditor == akActor
-            isAnyCreditor = true
-        EndIf
-        If debtor == akActor
-            isAnyDebtor = true
-        EndIf
-        If isAnyCreditor && isAnyDebtor
-            i = n ; both known: stop
-        Else
-            i += 1
-        EndIf
-    EndWhile
+    ; A paid-up schedule remains visible without making either party a debtor.
+    Bool isAnyCreditor = SeverActionsNativeExt.Native_Debt_IsCreditorOnAnyDebt(akActor)
+    Bool isAnyDebtor = SeverActionsNativeExt.Native_Debt_SumOwedBy(akActor) > 0
 
     If DebtorFaction
         Bool isInDebtor = akActor.IsInFaction(DebtorFaction)
@@ -681,6 +668,10 @@ Function TickDebts()
         Actor creditor   = SeverActionsNativeExt.Native_Debt_PendingEvent_Creditor(i)
         Actor debtor     = SeverActionsNativeExt.Native_Debt_PendingEvent_Debtor(i)
 
+        If eventName == "debt_recurring"
+            SyncDebtFactionsForActor(creditor)
+            SyncDebtFactionsForActor(debtor)
+        EndIf
         If kind == 1
             SkyrimNetApi.RegisterShortLivedEvent(dedupKey, eventName, content, "", ttlMs, creditor, debtor)
             DebugMsg("Tick short-lived: " + content)
@@ -715,7 +706,7 @@ Function CreateDebt_Execute(Actor akSpeaker, Actor akCreditor, Actor akDebtor, I
     EndIf
 
     Int existingId = SeverActionsNativeExt.Native_Debt_FindByTriple(akCreditor, akDebtor, asReason)
-    If existingId > 0
+    If existingId > 0 && SeverActionsNativeExt.Native_Debt_GetAmount(existingId) > 0
         DebugMsg("CreateDebt: Duplicate rejected - " + akDebtor.GetDisplayName() + " already owes " + akCreditor.GetDisplayName() + " for " + asReason)
         SkyrimNetApi.RegisterEvent("debt_create_failed", akDebtor.GetDisplayName() + " already has an outstanding debt to " + akCreditor.GetDisplayName() + " for " + asReason, akSpeaker, akCreditor)
         Return
@@ -758,8 +749,7 @@ Function CreateDebt_Execute(Actor akSpeaker, Actor akCreditor, Actor akDebtor, I
             result = SeverActions_SkyMessageLib.Show(promptText, "Yes", "No", "No (Silent)")
         EndIf
         If result == "Yes"
-            AddDebt(akCreditor, akDebtor, aiAmount, asReason, dueTimeSeconds, false, 0.0, aiCreditLimit)
-            SkyrimNetApi.RegisterEvent("debt_created", akDebtor.GetDisplayName() + " now owes " + akCreditor.GetDisplayName() + " " + aiAmount + " gold for " + asReason, akCreditor, akDebtor)
+            _CommitOneTimeDebt(akCreditor, akDebtor, aiAmount, asReason, dueTimeSeconds, aiCreditLimit)
         ElseIf result == "No"
             SkyrimNetApi.DirectNarration(player.GetDisplayName() + " refused to accept the debt of " + aiAmount + " gold for " + asReason, akCreditor)
         Else
@@ -773,8 +763,7 @@ Function CreateDebt_Execute(Actor akSpeaker, Actor akCreditor, Actor akDebtor, I
             result = SeverActions_SkyMessageLib.Show(promptText, "Yes", "No", "No (Silent)")
         EndIf
         If result == "Yes"
-            AddDebt(akCreditor, akDebtor, aiAmount, asReason, dueTimeSeconds, false, 0.0, aiCreditLimit)
-            SkyrimNetApi.RegisterEvent("debt_created", akDebtor.GetDisplayName() + " now owes " + akCreditor.GetDisplayName() + " " + aiAmount + " gold for " + asReason, akCreditor, akDebtor)
+            _CommitOneTimeDebt(akCreditor, akDebtor, aiAmount, asReason, dueTimeSeconds, aiCreditLimit)
         ElseIf result == "No"
             SkyrimNetApi.DirectNarration(player.GetDisplayName() + " waves it off - " + akDebtor.GetDisplayName() + " owes them nothing for " + asReason + ".", akDebtor)
         Else
@@ -782,8 +771,13 @@ Function CreateDebt_Execute(Actor akSpeaker, Actor akCreditor, Actor akDebtor, I
         EndIf
 
     Else
-        AddDebt(akCreditor, akDebtor, aiAmount, asReason, dueTimeSeconds, false, 0.0, aiCreditLimit)
-        SkyrimNetApi.RegisterEvent("debt_created", akDebtor.GetDisplayName() + " now owes " + akCreditor.GetDisplayName() + " " + aiAmount + " gold for " + asReason, akCreditor, akDebtor)
+        _CommitOneTimeDebt(akCreditor, akDebtor, aiAmount, asReason, dueTimeSeconds, aiCreditLimit)
+    EndIf
+EndFunction
+
+Function _CommitOneTimeDebt(Actor creditor, Actor debtor, Int amount, String reason, Float dueSeconds, Int creditLimit)
+    If AddDebt(creditor, debtor, amount, reason, dueSeconds, false, 0.0, creditLimit) > 0
+        SkyrimNetApi.RegisterEvent("debt_created", debtor.GetDisplayName() + " now owes " + creditor.GetDisplayName() + " " + amount + " gold for " + reason, creditor, debtor)
     EndIf
 EndFunction
 
@@ -920,8 +914,7 @@ Event OnDebtChoice(String asEventName, String asChoice, Float afAmount, Form akS
             SkyrimNetApi.DirectNarration(player.GetDisplayName() + " refused the additional charge of " + amount + " gold on the " + reason, cred)
         EndIf
     ElseIf accepted
-        AddDebt(cred, debt, amount, reason, dueSeconds, false, 0.0, creditLimit)
-        SkyrimNetApi.RegisterEvent("debt_created", debt.GetDisplayName() + " now owes " + cred.GetDisplayName() + " " + amount + " gold for " + reason, cred, debt)
+        _CommitOneTimeDebt(cred, debt, amount, reason, dueSeconds, creditLimit)
     ElseIf debt == player
         SkyrimNetApi.DirectNarration(player.GetDisplayName() + " refused to accept the debt of " + amount + " gold for " + reason, cred)
     Else
@@ -945,6 +938,9 @@ Function CreateRecurringDebt_Execute(Actor akSpeaker, Actor akCreditor, Actor ak
         Return
     EndIf
 
+    If aiCreditLimit > 0 && aiAmount > aiCreditLimit
+        aiAmount = aiCreditLimit
+    EndIf
     Float intervalHours = aiIntervalDays as Float * 24.0
     Actor player = Game.GetPlayer()
 
@@ -1001,8 +997,7 @@ Function CreateRecurringDebt_Execute(Actor akSpeaker, Actor akCreditor, Actor ak
         EndIf
 
     Else
-        AddDebt(akCreditor, akDebtor, aiAmount, asReason, 0.0, true, intervalHours, aiCreditLimit)
-        SkyrimNetApi.RegisterEvent("debt_created", akDebtor.GetDisplayName() + " will pay " + akCreditor.GetDisplayName() + " " + aiAmount + " gold " + intervalDesc + " for " + asReason, akCreditor, akDebtor)
+        _CommitRecurringDebt(akCreditor, akDebtor, aiAmount, asReason, intervalHours, aiCreditLimit, intervalDesc)
     EndIf
 EndFunction
 
@@ -1013,7 +1008,9 @@ Function _CommitRecurringDebt(Actor akCreditor, Actor akDebtor, Int aiAmount, St
         DebugMsg("CreateRecurringDebt: an arrangement between " + akCreditor.GetDisplayName() + " and " + akDebtor.GetDisplayName() + " was created while the confirm was open - not duplicated")
         Return
     EndIf
-    AddDebt(akCreditor, akDebtor, aiAmount, asReason, 0.0, true, afIntervalHours, aiCreditLimit)
+    If AddDebt(akCreditor, akDebtor, aiAmount, asReason, 0.0, true, afIntervalHours, aiCreditLimit) <= 0
+        Return
+    EndIf
     If akDebtor == Game.GetPlayer()
         SkyrimNetApi.RegisterEvent("debt_created", akDebtor.GetDisplayName() + " agreed to pay " + akCreditor.GetDisplayName() + " " + aiAmount + " gold " + asIntervalDesc + " for " + asReason, akCreditor, akDebtor)
     Else
@@ -1023,7 +1020,7 @@ EndFunction
 
 Function ReduceDebtByPayment(Actor akCollector, Actor akPayer, Int aiAmountPaid)
     {Apply aiAmountPaid gold, already transferred, to what akPayer owes akCollector;
-     debts that reach 0 are removed and both parties' factions synced. Called by
+     one-off debts that reach 0 are removed and both parties' factions synced. Called by
      Currency's GiveGold / RepayDebt / CollectPayment, and by SeverActions_Loot.TakeGoldFrom
      through the economy provider's reduceDebtByPayment service (Loot may not name this
      type, DR2).}
@@ -1038,10 +1035,10 @@ Function ReduceDebtByPayment(Actor akCollector, Actor akPayer, Int aiAmountPaid)
 
     Int reduced = SeverActionsNativeExt.Native_Debt_ReduceForPayment(akCollector, akPayer, aiAmountPaid)
 
-    If reduced >= totalOwed
-        SkyrimNetApi.RegisterEvent("debt_settled", akPayer.GetDisplayName() + " paid off their " + totalOwed + " gold debt with " + akCollector.GetDisplayName(), akCollector, akPayer)
+    Int newTotal = SeverActionsNativeExt.Native_Debt_SumOwed(akCollector, akPayer)
+    If reduced > 0 && newTotal == 0
+        SkyrimNetApi.RegisterEvent("debt_settled", akPayer.GetDisplayName() + " paid off their " + reduced + " gold debt with " + akCollector.GetDisplayName(), akCollector, akPayer)
     ElseIf reduced > 0
-        Int newTotal = totalOwed - reduced
         SkyrimNetApi.RegisterEvent("debt_partial_payment", akPayer.GetDisplayName() + " paid " + reduced + " gold toward debt with " + akCollector.GetDisplayName() + " (" + newTotal + " remaining)", akCollector, akPayer)
     EndIf
 
@@ -1073,7 +1070,9 @@ Function ReduceDebt_Execute(Actor akSpeaker, Actor akTarget, Int aiAmount)
     Int reduced = SeverActionsNativeExt.Native_Debt_ReduceForPayment(akSpeaker, akTarget, amount)
     Int remaining = SeverActionsNativeExt.Native_Debt_SumOwed(akSpeaker, akTarget)
 
-    If remaining <= 0
+    If reduced <= 0
+        Return
+    ElseIf remaining <= 0
         SkyrimNetApi.RegisterEvent("debt_reduced", akSpeaker.GetDisplayName() + " wrote off the last " + reduced + " gold of " + akTarget.GetDisplayName() + "'s debt - the tab is clear", akSpeaker, akTarget)
     Else
         SkyrimNetApi.RegisterEvent("debt_reduced", akSpeaker.GetDisplayName() + " knocked " + reduced + " gold off " + akTarget.GetDisplayName() + "'s debt - " + remaining + " gold still owed", akSpeaker, akTarget)
@@ -1082,6 +1081,35 @@ Function ReduceDebt_Execute(Actor akSpeaker, Actor akTarget, Int aiAmount)
 
     SyncDebtFactionsForActor(akSpeaker)
     SyncDebtFactionsForActor(akTarget)
+EndFunction
+
+Function EndRecurringDebt_Execute(Actor akSpeaker, Actor akTarget)
+    {Speaker ends every regular payment target owes them: future charges stop, any balance stays owed.}
+    If !akSpeaker || !akTarget
+        Return
+    EndIf
+    Int ended = 0
+    Int owed = 0
+    Int guard = 0
+    Int id = SeverActionsNativeExt.Native_Debt_FindRecurringPair(akSpeaker, akTarget)
+    While id > 0 && guard < 10
+        Int remaining = SeverActionsNativeExt2.Debt_EndAgreement(id, akSpeaker, akTarget)
+        If remaining < 0
+            guard = 10
+        Else
+            ended += 1
+            owed += remaining
+            guard += 1
+            id = SeverActionsNativeExt.Native_Debt_FindRecurringPair(akSpeaker, akTarget)
+        EndIf
+    EndWhile
+    If ended == 0
+        SkyrimNetApi.RegisterEvent("debt_forgive_failed", akTarget.GetDisplayName() + " pays " + akSpeaker.GetDisplayName() + " nothing regularly", akSpeaker, akTarget)
+        Return
+    EndIf
+    SyncDebtFactionsForActor(akSpeaker)
+    SyncDebtFactionsForActor(akTarget)
+    SkyrimNetApi.RegisterEvent("debt_recurring_ended", akTarget.GetDisplayName() + "'s regular payments to " + akSpeaker.GetDisplayName() + " have ended. Outstanding balance: " + owed + " gold.", akSpeaker, akTarget)
 EndFunction
 
 Function ForgiveDebt_Execute(Actor akSpeaker, Actor akTarget)
@@ -1124,7 +1152,7 @@ Function ForgiveDebt_Execute(Actor akSpeaker, Actor akTarget)
 EndFunction
 
 Function _CommitForgiveDebt(Actor akSpeaker, Actor akTarget)
-    {Remove every speaker->target debt and announce it. Re-reads the total, since a
+    {Waive every current speaker->target balance, preserving their schedules. Re-reads the total, since a
      payment can land while the confirm is up.}
     Int totalOwed = SeverActionsNativeExt.Native_Debt_SumOwed(akSpeaker, akTarget)
     If totalOwed <= 0
@@ -1132,7 +1160,8 @@ Function _CommitForgiveDebt(Actor akSpeaker, Actor akTarget)
         Return
     EndIf
 
-    ; GetAllIDs returns a snapshot, so removing while walking it is safe.
+    ; Preserve the written-off signal on one-off loan rows.
+    Int forgiven = 0
     Int[] ids = SeverActionsNativeExt.Native_Debt_GetAllIDs()
     Int n = ids.Length
     Int i = 0
@@ -1141,11 +1170,21 @@ Function _CommitForgiveDebt(Actor akSpeaker, Actor akTarget)
         Actor c = SeverActionsNativeExt.Native_Debt_GetCreditor(debtId)
         Actor d = SeverActionsNativeExt.Native_Debt_GetDebtor(debtId)
         If c == akSpeaker && d == akTarget
-            SeverActionsNativeExt.Native_Debt_Remove(debtId)
+            Int amount = SeverActionsNativeExt.Native_Debt_GetAmount(debtId)
+            If amount > 0
+                Int[] change = SeverActionsNativeExt2.Debt_ApplyChange(debtId, -amount, true)
+                If change.Length == 2
+                    forgiven -= change[0]
+                EndIf
+            EndIf
         EndIf
         i += 1
     EndWhile
 
+    If forgiven <= 0
+        Return
+    EndIf
+    totalOwed = forgiven
     SkyrimNetApi.RegisterEvent("debt_forgiven", akSpeaker.GetDisplayName() + " forgave " + akTarget.GetDisplayName() + "'s debt of " + totalOwed + " gold", akSpeaker, akTarget)
     DebugMsg("ForgiveDebt: " + akSpeaker.GetDisplayName() + " forgave " + totalOwed + "g from " + akTarget.GetDisplayName())
 
@@ -1226,13 +1265,10 @@ Function _CommitAddToDebt(Int aiDebtId, Actor akSpeaker, Actor akTarget, Int aiA
         Return
     EndIf
     String reason     = SeverActionsNativeExt.Native_Debt_GetReason(aiDebtId)
-    Int currentAmount = SeverActionsNativeExt.Native_Debt_GetAmount(aiDebtId)
-
-    Bool success = ModifyDebtAmount(aiDebtId, aiAmount)
-    If success
-        Int newAmount = SeverActionsNativeExt.Native_Debt_GetAmount(aiDebtId)
-        ; Report what was actually added: ModifyDebtAmount clamps at the credit limit.
-        Int actualAdded = newAmount - currentAmount
+    Int[] change = _ApplyChange(aiDebtId, aiAmount)
+    If change.Length == 2
+        Int actualAdded = change[0]
+        Int newAmount = change[1]
         SkyrimNetApi.RegisterEvent("debt_increased", actualAdded + " gold added to " + akTarget.GetDisplayName() + "'s debt with " + akSpeaker.GetDisplayName() + " for " + reason + " - " + newAmount + " gold owed in all", akSpeaker, akTarget)
         DebugMsg("AddToDebt: +" + actualAdded + "g on debt #" + aiDebtId + " (" + reason + "), now " + newAmount + "g")
     EndIf
@@ -1262,10 +1298,11 @@ Function AutoAddToDebt(Actor akGiver, Actor akReceiver, Int goldValue)
         Return
     EndIf
 
-    Bool success = ModifyDebtAmount(debtId, goldValue)
-    If success
+    Int[] change = _ApplyChange(debtId, goldValue)
+    If change.Length == 2
         String reason = SeverActionsNativeExt.Native_Debt_GetReason(debtId)
-        Int newAmount = SeverActionsNativeExt.Native_Debt_GetAmount(debtId)
+        goldValue = change[0]
+        Int newAmount = change[1]
 
         SkyrimNetApi.RegisterShortLivedEvent( \
             "debt_" + debtId + "_autocharge", "debt_auto_charged", \

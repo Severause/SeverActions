@@ -83,11 +83,13 @@ Int Property LEVEL_SEVERE = 75 AutoReadOnly    ; Ravenous/Exhausted/Freezing
 ; Hunger removed per item
 Int Property HUNGER_COOKED_MEAL = 40 AutoReadOnly
 Int Property HUNGER_RAW_FOOD = 25 AutoReadOnly
+Int Property HUNGER_SNACK = 20 AutoReadOnly
+Int Property HUNGER_CONDIMENT = 5 AutoReadOnly
 Int Property HUNGER_INGREDIENT = 10 AutoReadOnly     ; a raw Ingredient, or a food Potion with neither VendorItem keyword
 Int Property HUNGER_BEVERAGE = 15 AutoReadOnly       ; ales, meads, wines (IsBeverage)
 Int Property HUNGER_POTION = 10 AutoReadOnly         ; non-food potions
 
-; Base accumulation per game hour
+; The public base properties remain for compatibility. SurvivalNeedsCore owns accumulation.
 Float Property BASE_HUNGER_PER_HOUR = 2.5 AutoReadOnly   ; ~40 hours to starving
 Float Property BASE_FATIGUE_PER_HOUR = 1.67 AutoReadOnly ; ~60 hours to exhausted
 Float Property BASE_COLD_PER_HOUR = 5.0 AutoReadOnly     ; scaled by exposure; warmth lowers cold instead
@@ -126,6 +128,7 @@ Function Maintenance()
     ; while the system is off.
     RegisterForModEvent("SeverActions_SurvivalToggle", "OnPrismaSurvivalToggle")
     RegisterForModEvent("SeverActions_Verb_Survival", "OnVerb_Survival")
+    RegisterForModEvent("SeverActions_MealBought", "OnMealBought")
 
     NativeAvailable = CheckNativeAvailable()
 
@@ -187,12 +190,9 @@ Bool Function CheckNativeAvailable()
 EndFunction
 
 Event OnNativeFoodConsumed(String eventName, String strArg, Float numArg, Form sender)
-    {Native TESEquipEvent sink: a tracked follower ate food. The sink only reports actors
-     registered with Survival_StartTracking, which no script calls, so this is idle today; if
-     that changes, a meal Loot.UseItem_Execute serves (EquipItem) counts here AND through the
-     survival.ateFood verb.
-     strArg = "<food name>|<signed decimal FormID>". numArg is the legacy float FormID (exact
-     only to 2^24), a fallback for an old DLL.}
+    {Independent food equip from the native roster sink. Loot reserves its own equips
+     before EquipItem and reports them only through the ateFood verb.
+     strArg = "<food name>|<signed decimal FormID>". The legacy float ID is deliberately ignored.}
     If !Enabled || !HungerEnabled
         Return
     EndIf
@@ -211,8 +211,8 @@ Event OnNativeFoodConsumed(String eventName, String strArg, Float numArg, Form s
             foodForm = Game.GetFormEx(formId)
         EndIf
     EndIf
-    If !foodForm && numArg > 0.0
-        foodForm = Game.GetForm(numArg as Int)
+    If !foodForm
+        Return ; never guess an item from a lossy float FormID
     EndIf
 
     If DebugMode
@@ -349,9 +349,7 @@ Function UpdateAllFollowers(Float hoursPassed)
                 h = Utility.RandomInt(10, 35)
                 f = Utility.RandomInt(10, 40)
                 c = Utility.RandomInt(0, 15)
-                SetFollowerHunger(follower, h)
-                SetFollowerFatigue(follower, f)
-                SetFollowerCold(follower, c)
+                SeverActionsNative.Native_Survival_SetNeeds(follower, h as Float, f as Float, c as Float)
                 Debug.Trace("[SeverActions_Survival] Auto-initialized " + follower.GetDisplayName() + " H=" + h + " F=" + f + " C=" + c)
             EndIf
             UpdateFollowerSurvival(follower, hoursPassed)
@@ -376,11 +374,29 @@ Function UpdateFollowerSurvival(Actor akFollower, Float hoursPassed)
     Int prevColdLevel = GetSeverityLevel(currentCold)
     Bool mealInFlight = False
 
+    ; Sample the environment once. The native store advances all enabled needs under
+    ; one lock, keeping fractions across ticks, meals and save/load.
+    Float hungerScale = 0.0
+    Float fatigueScale = 0.0
+    Float bedHours = 0.0
+    Float coldPerHour = 0.0
     If HungerEnabled
-        Float hungerIncrease = BASE_HUNGER_PER_HOUR * hoursPassed * HungerRate
-        currentHunger = ClampInt(currentHunger + hungerIncrease as Int, 0, 100)
-        SetFollowerHunger(akFollower, currentHunger)
+        hungerScale = HungerRate
+    EndIf
+    If FatigueEnabled
+        fatigueScale = FatigueRate
+        bedHours = SeverActionsNativeExt2.Survival_TakeBedRest(akFollower, hoursPassed)
+    EndIf
+    If ColdEnabled
+        coldPerHour = CalculateColdChange(akFollower, 1.0)
+    EndIf
+    Float awakeHours = SeverActionsNativeExt2.Survival_Advance(akFollower, hoursPassed, bedHours, SleepHoursThisTick, hungerScale, fatigueScale, coldPerHour)
+    If awakeHours < 0.0
+        Return
+    EndIf
 
+    If HungerEnabled
+        currentHunger = GetFollowerHunger(akFollower)
         ; Auto-eat once per 10-point bracket from AutoEatThreshold up (50, 60, ... 100), so a
         ; follower with no food retries as hunger climbs. AutoEatThreshold 0 disables auto-eat
         ; (hunger still ticks; a manual feed still works).
@@ -390,9 +406,16 @@ Function UpdateFollowerSurvival(Actor akFollower, Float hoursPassed)
             If currentBracket < AutoEatThreshold
                 currentBracket = AutoEatThreshold
             EndIf
-            If currentBracket > lastAttemptThreshold
+            ; At 100 there is no higher bracket. Retry after three game hours, for
+            ; instance after reaching a settlement or restocking the party.
+            Float nowDays = Utility.GetCurrentGameTime()
+            Float retryDays = StorageUtil.GetFloatValue(akFollower, "SeverActions_MealRetryDays", 0.0)
+            If currentBracket > lastAttemptThreshold || (currentBracket == 100 && nowDays >= retryDays)
                 SeverActionsNativeExt.Native_Survival_SetLastEatAttempt(akFollower, currentBracket)
-                mealInFlight = TryAutoEat(akFollower)
+                If currentBracket == 100
+                    StorageUtil.SetFloatValue(akFollower, "SeverActions_MealRetryDays", nowDays + 0.125)
+                EndIf
+                mealInFlight = TryAutoEat(akFollower, True)
                 If mealInFlight
                     ; The items module took the meal; its reduction lands later through the
                     ; survival.ateFood verb, which also resets the attempt tracker. Skip this
@@ -416,47 +439,22 @@ Function UpdateFollowerSurvival(Actor akFollower, Float hoursPassed)
     EndIf
 
     If FatigueEnabled
-        ; Hours lain in a bed since the last pass, measured natively from the bed entry, so a Wait or Sleep skip
-        ; counts: they gain no fatigue and shed FATIGUE_REST_PER_HOUR each.
-        Float bedHours = SeverActionsNativeExt2.Survival_TakeBedRest(akFollower, hoursPassed)
-        ; The player's sleep, interrupted or not, is no waking time either; a bed hour inside it counts once.
-        Float restHours = bedHours
-        If SleepHoursThisTick > restHours
-            restHours = SleepHoursThisTick
-        EndIf
-        Float awakeHours = hoursPassed - restHours
-        If awakeHours < 0.0
-            awakeHours = 0.0
-        EndIf
-        Float fatigueIncrease = BASE_FATIGUE_PER_HOUR * awakeHours * FatigueRate
-        If bedHours > 0.0
-            ; Through the stored float: a half hour's 6.25 would lose its fraction to the Int path on every pass.
-            SeverActionsNative.Native_Survival_AdjustNeeds(akFollower, 0.0, fatigueIncrease - bedHours * FATIGUE_REST_PER_HOUR, 0.0)
-            currentFatigue = GetFollowerFatigue(akFollower)
-            If ShowNotifications && ShowFatigueNotifications && prevFatigueLevel >= LEVEL_MILD && currentFatigue < LEVEL_MILD
+        currentFatigue = GetFollowerFatigue(akFollower)
+        If ShowNotifications && ShowFatigueNotifications
+            If bedHours > 0.0 && prevFatigueLevel >= LEVEL_MILD && currentFatigue < LEVEL_MILD
                 Debug.Notification(SeverActionsNativeExt2.Native_L10nFmt("survival.wellRested", akFollower.GetDisplayName()))
-            EndIf
-            If DebugMode
-                Debug.Trace("[SeverActions_Survival] " + akFollower.GetDisplayName() + " rested " + bedHours + " h in bed, fatigue now " + currentFatigue)
-            EndIf
-        Else
-            ; A delta, never the value read above written back: OnSleepStop's reset can land in between. Whole
-            ; points only, as before.
-            SeverActionsNative.Native_Survival_AdjustNeeds(akFollower, 0.0, (fatigueIncrease as Int) as Float, 0.0)
-            currentFatigue = GetFollowerFatigue(akFollower)
-
-            If ShowNotifications && ShowFatigueNotifications && GetSeverityLevel(currentFatigue) > prevFatigueLevel
+            ElseIf GetSeverityLevel(currentFatigue) > prevFatigueLevel
                 NotifyFatigueChange(akFollower, currentFatigue)
             EndIf
         EndIf
-
+        If currentFatigue >= LEVEL_SEVERE && prevFatigueLevel < LEVEL_SEVERE && awakeHours > 0.0
+            _MentionNeed(akFollower, False)
+        EndIf
         ApplyFatigueDrain(akFollower, currentFatigue, awakeHours)
     EndIf
 
     If ColdEnabled
-        Float coldChange = CalculateColdChange(akFollower, hoursPassed)
-        currentCold = ClampInt(currentCold + coldChange as Int, 0, 100)
-        SetFollowerCold(akFollower, currentCold)
+        currentCold = GetFollowerCold(akFollower)
 
         If ShowNotifications && ShowColdNotifications && GetSeverityLevel(currentCold) > prevColdLevel
             NotifyColdChange(akFollower, currentCold)
@@ -465,15 +463,8 @@ Function UpdateFollowerSurvival(Actor akFollower, Float hoursPassed)
         ApplyColdDamage(akFollower, currentCold, hoursPassed)
     EndIf
 
-    ; Speed and regen penalties
-    ApplyStatPenalties(akFollower, currentHunger, currentFatigue, currentCold)
-
-    ; Re-read hunger from the store rather than write back the local copy: a meal handed to
-    ; the items module may have lowered it since, and the local value would undo that meal.
-    ; Fatigue too, as the stored float: bed rest keeps its fraction there.
-    If NativeAvailable
-        SeverActionsNative.Native_Survival_SetNeeds(akFollower, GetFollowerHunger(akFollower) as Float, SeverActionsNative.Native_Survival_GetFatigue(akFollower), currentCold as Float)
-    EndIf
+    ; A meal may have landed while the other drains were running.
+    ApplyStatPenalties(akFollower, GetFollowerHunger(akFollower), currentFatigue, currentCold)
 EndFunction
 
 ; ---- Sleep ----
@@ -496,17 +487,13 @@ Event OnSleepStop(Bool abInterrupted)
     EndIf
 
     ; Sleep length is not measured: every uninterrupted sleep counts as a full 8 hours
-    Float hoursSlept = 8.0
-    Float fatigueReduction = (hoursSlept / 8.0) * 100.0 ; 8 hours = full restore
-
     Actor[] followers = GetCurrentFollowers()
     Int i = 0
     While i < followers.Length
         Actor follower = followers[i]
         If follower && !follower.IsDead() && !IsFollowerExcluded(follower)
             Int currentFatigue = GetFollowerFatigue(follower)
-            Int newFatigue = ClampInt(currentFatigue - fatigueReduction as Int, 0, 100)
-            SetFollowerFatigue(follower, newFatigue)
+            SeverActionsNative.Native_Survival_AdjustNeeds(follower, 0.0, -100.0, 0.0)
 
             If ShowNotifications && ShowFatigueNotifications && currentFatigue >= LEVEL_MILD
                 Debug.Notification(SeverActionsNativeExt2.Native_L10nFmt("survival.wellRested", follower.GetDisplayName()))
@@ -539,7 +526,28 @@ EndFunction
 
 ; ---- Hunger and auto-eat ----
 
-Bool Function TryAutoEat(Actor akFollower)
+Function _MentionNeed(Actor follower, Bool needsFood)
+    {Brief context for the next conversation. Never start a line or interrupt a scene.}
+    Actor player = Game.GetPlayer()
+    If !follower || !follower.Is3DLoaded() || follower.IsDead() || follower.IsInCombat() || player.IsInCombat() || player.IsSneaking()
+        Return
+    EndIf
+    If follower.GetDistance(player) > 1200 || follower.GetCurrentScene() || SeverActionsNative.Native_Outfit_IsInAnimationScene(follower)
+        Return
+    EndIf
+    Float now = Utility.GetCurrentGameTime()
+    If now < StorageUtil.GetFloatValue(self, "SeverActions_PartyNeedNext", 0.0)
+        Return
+    EndIf
+    String detail = " is exhausted and would welcome a stop at an inn or a chance to make camp."
+    If needsFood
+        detail = " is very hungry and could not find a suitable meal. A spare ration would help."
+    EndIf
+    StorageUtil.SetFloatValue(self, "SeverActions_PartyNeedNext", now + 0.125)
+    SkyrimNetApi.RegisterShortLivedEvent("sever_party_needs", "companion_need", follower.GetDisplayName() + detail, "", 120000, follower, player)
+EndFunction
+
+Bool Function TryAutoEat(Actor akFollower, Bool autonomous = False)
     {Have a follower eat from their inventory (cooked first, then any food, then the party's),
      never a food on the party's food blacklist.
      Returns True when the items module took the meal and its hunger reduction is still in
@@ -560,28 +568,47 @@ Bool Function TryAutoEat(Actor akFollower)
     EndIf
 
     If food
-        ; The items module's useItemForm service eats this exact food (animation, SkyrimNet
-        ; event) and reports back through survival.ateFood. By FormID, not by name: a name
-        ; lookup could eat a same-named food the blacklist holds. Without the module it
-        ; returns False and the follower eats directly.
-        String foodName = food.GetName()
-        If SeverActions_ModuleBase.CallBool("items", "useItemForm", akFollower, None, "" + (food.GetFormID() as Int))
-            Debug.Trace("[SeverActions_Survival] TryAutoEat: items.useItemForm fed " + akFollower.GetDisplayName() + " " + foodName)
-            Return True
-        EndIf
-        ; Direct eating: the items module is absent, or its service could not find the item
-        EatFood(akFollower, food, HungerRestoreFor(food))
+        Return _ConsumeMeal(akFollower, food)
+    EndIf
+    ; A visit does not count as a feeding. Hunger continues until delivery.
+    If autonomous && NativeAvailable && SeverActionsNativeExt2.Survival_RequestMeal(akFollower)
         Return False
     EndIf
 
+    If autonomous && GetFollowerHunger(akFollower) >= LEVEL_SEVERE
+        _MentionNeed(akFollower, True)
+    EndIf
     If ShowNotifications && ShowHungerNotifications && GetFollowerHunger(akFollower) >= LEVEL_SEVERE
         Debug.Notification(SeverActionsNativeExt2.Native_L10nFmt("survival.starvingNoFood", akFollower.GetDisplayName()))
     EndIf
     Return False
 EndFunction
 
+Event OnMealBought(String eventName, String strArg, Float numArg, Form sender)
+    Actor buyer = sender as Actor
+    Form food = Game.GetFormEx(strArg as Int)
+    If Enabled && HungerEnabled && AutoEatThreshold > 0 && buyer && food && buyer.GetItemCount(food) > 0
+        _ConsumeMeal(buyer, food)
+    EndIf
+EndEvent
+
+Bool Function _ConsumeMeal(Actor akFollower, Form food)
+    ; The items module's useItemForm service eats this exact food (animation, SkyrimNet
+    ; event) and reports back through survival.ateFood. By FormID, not by name: a name
+    ; lookup could eat a same-named food the blacklist holds. Without the module it
+    ; returns False and the follower eats directly.
+    String foodName = food.GetName()
+    If SeverActions_ModuleBase.CallBool("items", "useItemForm", akFollower, None, "" + (food.GetFormID() as Int))
+        Debug.Trace("[SeverActions_Survival] TryAutoEat: items.useItemForm fed " + akFollower.GetDisplayName() + " " + foodName)
+        Return True
+    EndIf
+    ; Direct eating: the items module is absent, or its service could not find the item
+    EatFood(akFollower, food, HungerRestoreFor(food))
+    Return False
+EndFunction
+
 Form Function FindFoodInInventory(Actor akActor, Bool cookedOnly)
-    {First food item in the actor's inventory that is not on the party's food blacklist;
+    {Skip condiments and food on the party's food blacklist.
      cookedOnly limits it to VendorItemFood items that are not raw.}
 
     Int numItems = akActor.GetNumItems()
@@ -590,7 +617,7 @@ Form Function FindFoodInInventory(Actor akActor, Bool cookedOnly)
         Form item = akActor.GetNthForm(i)
         If item
             Potion foodItem = item as Potion
-            If foodItem && foodItem.IsFood() && !SeverActionsNativeExt2.Survival_IsFoodBlacklisted(item)
+            If foodItem && foodItem.IsFood() && !SeverActionsNativeExt2.Survival_IsFoodBlacklisted(item) && HungerRestoreFor(item) > HUNGER_CONDIMENT
                 Bool isCooked = foodItem.HasKeyword(VendorItemFood) && !foodItem.HasKeyword(VendorItemFoodRaw)
 
                 If cookedOnly && isCooked
@@ -609,21 +636,20 @@ EndFunction
 Function EatFood(Actor akFollower, Form akFood, Int hungerRestore)
     {Direct meal: remove one item silently (no animation) and lower hunger by hungerRestore.}
 
+    Int before = akFollower.GetItemCount(akFood)
+    If before < 1
+        Return
+    EndIf
     akFollower.RemoveItem(akFood, 1, true)
+    If akFollower.GetItemCount(akFood) != before - 1
+        Debug.Trace("[SeverActions_Survival] Unconfirmed meal, skipping hunger credit")
+        Return
+    EndIf
     ; A RemoveItem raises no equip event, so neither SunHelm nor the native sink hands back the rest of a waterskin
     SeverActionsNativeExt2.SunHelm_LeaveNextWaterskin(akFollower, akFood)
 
     Int currentHunger = GetFollowerHunger(akFollower)
-    Int newHunger = ClampInt(currentHunger - hungerRestore, 0, 100)
-    SetFollowerHunger(akFollower, newHunger)
-
-    ; They ate: auto-eat starts over from the first bracket (as OnFollowerAteFood)
-    SeverActionsNativeExt.Native_Survival_SetLastEatAttempt(akFollower, 0)
-
-    ; lastFedGameTime, for the care sheet's "fed N hours ago"
-    If NativeAvailable
-        SeverActionsNative.Native_Survival_MarkFed(akFollower)
-    EndIf
+    Float newHunger = SeverActionsNativeExt2.Survival_ApplyMeal(akFollower, hungerRestore, True)
 
     If ShowNotifications && ShowHungerNotifications
         Debug.Notification(SeverActionsNativeExt2.Native_L10nFmt("survival.ateSome", akFollower.GetDisplayName(), akFood.GetName()))
@@ -1164,13 +1190,10 @@ Function SyncFollowerSurvivalToNative()
                 hunger = Utility.RandomInt(5, 30)
                 fatigue = Utility.RandomInt(5, 35)
                 cold = Utility.RandomInt(0, 15)
-                SetFollowerHunger(follower, hunger)
-                SetFollowerFatigue(follower, fatigue)
-                SetFollowerCold(follower, cold)
+                SeverActionsNative.Native_Survival_SetNeeds(follower, hunger as Float, fatigue as Float, cold as Float)
                 Debug.Trace("[SeverActions_Survival] Initialized " + follower.GetDisplayName() + " with random values: H=" + hunger + " F=" + fatigue + " C=" + cold)
             EndIf
 
-            SeverActionsNative.Native_Survival_SetNeeds(follower, hunger as Float, fatigue as Float, cold as Float)
             Debug.Trace("[SeverActions_Survival] Synced " + follower.GetDisplayName() + ": H=" + hunger + " F=" + fatigue + " C=" + cold + " excluded=" + excluded)
         EndIf
         i += 1
@@ -1374,9 +1397,7 @@ Function SetFollowerExcluded(Actor akFollower, Bool excluded)
 
     If excluded
         ClearAllPenalties(akFollower)
-        SetFollowerHunger(akFollower, 0)
-        SetFollowerFatigue(akFollower, 0)
-        SetFollowerCold(akFollower, 0)
+        SeverActionsNative.Native_Survival_SetNeeds(akFollower, 0.0, 0.0, 0.0)
         StorageUtil.SetIntValue(akFollower, EXCLUSION_KEY, 1)
         If NativeAvailable
             SeverActionsNative.Native_Survival_SetExcluded(akFollower, true)
@@ -1392,20 +1413,14 @@ Function SetFollowerExcluded(Actor akFollower, Bool excluded)
             Debug.Trace("[SeverActions_Survival] " + akFollower.GetDisplayName() + " included in survival tracking (off: needs kept)")
             Return
         EndIf
-        ; All zeros: never tracked, or zeroed when excluded
-        Int hunger = GetFollowerHunger(akFollower)
-        Int fatigue = GetFollowerFatigue(akFollower)
-        Int cold = GetFollowerCold(akFollower)
-        If hunger == 0 && fatigue == 0 && cold == 0
-            hunger = Utility.RandomInt(5, 30)
-            fatigue = Utility.RandomInt(5, 35)
-            cold = Utility.RandomInt(0, 15)
-            SetFollowerHunger(akFollower, hunger)
-            SetFollowerFatigue(akFollower, fatigue)
-            SetFollowerCold(akFollower, cold)
-            If NativeAvailable
-                SeverActionsNative.Native_Survival_SetNeeds(akFollower, hunger as Float, fatigue as Float, cold as Float)
-            EndIf
+        ; Test the stored floats, including values below one point.
+        If SeverActionsNative.Native_Survival_GetHunger(akFollower) == 0.0 && \
+            SeverActionsNative.Native_Survival_GetFatigue(akFollower) == 0.0 && \
+            SeverActionsNative.Native_Survival_GetCold(akFollower) == 0.0
+            Int hunger = Utility.RandomInt(5, 30)
+            Int fatigue = Utility.RandomInt(5, 35)
+            Int cold = Utility.RandomInt(0, 15)
+            SeverActionsNative.Native_Survival_SetNeeds(akFollower, hunger as Float, fatigue as Float, cold as Float)
             Debug.Trace("[SeverActions_Survival] Initialized " + akFollower.GetDisplayName() + " with random values: H=" + hunger + " F=" + fatigue + " C=" + cold)
         EndIf
         Debug.Trace("[SeverActions_Survival] " + akFollower.GetDisplayName() + " included in survival tracking")
@@ -1493,28 +1508,11 @@ Function _ClearHomedStrangerPenalties()
 EndFunction
 
 Int Function HungerRestoreFor(Form akFood)
-    {Hunger one item removes, for both eating paths: a beverage (checked first, drinks are food
-     too), raw food, a cooked meal, a raw Ingredient or a keyword-less food; a cooked meal for None
-     or any other form.}
+    ; Shared with Force Feed, the larder display and merchant selection.
     If !akFood
         Return HUNGER_COOKED_MEAL
     EndIf
-    If IsBeverage(akFood)
-        Return HUNGER_BEVERAGE
-    EndIf
-    Potion foodItem = akFood as Potion
-    If foodItem
-        If VendorItemFoodRaw && foodItem.HasKeyword(VendorItemFoodRaw)
-            Return HUNGER_RAW_FOOD
-        ElseIf VendorItemFood && foodItem.HasKeyword(VendorItemFood)
-            Return HUNGER_COOKED_MEAL
-        EndIf
-        Return HUNGER_INGREDIENT
-    EndIf
-    If akFood as Ingredient
-        Return HUNGER_INGREDIENT
-    EndIf
-    Return HUNGER_COOKED_MEAL
+    Return SeverActionsNative.Survival_GetFoodRestoreValue(akFood)
 EndFunction
 
 Bool Function MealCounts(Actor akActor)
@@ -1544,16 +1542,7 @@ Function OnFollowerAteFood(Actor akFollower, Form akFood = None)
     Int hungerRestore = HungerRestoreFor(akFood)
 
     Int currentHunger = GetFollowerHunger(akFollower)
-    Int newHunger = ClampInt(currentHunger - hungerRestore, 0, 100)
-    SetFollowerHunger(akFollower, newHunger)
-
-    ; They ate: auto-eat starts over from the first bracket
-    SeverActionsNativeExt.Native_Survival_SetLastEatAttempt(akFollower, 0)
-
-    ; lastFedGameTime, for the care sheet's "fed N hours ago"
-    If NativeAvailable
-        SeverActionsNative.Native_Survival_MarkFed(akFollower)
-    EndIf
+    Float newHunger = SeverActionsNativeExt2.Survival_ApplyMeal(akFollower, hungerRestore, True)
 
     If DebugMode
         String foodName = "food"
@@ -1579,8 +1568,7 @@ Function OnFollowerDrank(Actor akFollower, Form akPotion = None)
     Int hungerRestore = HUNGER_POTION
 
     Int currentHunger = GetFollowerHunger(akFollower)
-    Int newHunger = ClampInt(currentHunger - hungerRestore, 0, 100)
-    SetFollowerHunger(akFollower, newHunger)
+    Float newHunger = SeverActionsNativeExt2.Survival_ApplyMeal(akFollower, hungerRestore, False)
 
     If DebugMode
         String potionName = "potion"
@@ -1592,65 +1580,8 @@ Function OnFollowerDrank(Actor akFollower, Form akPotion = None)
 EndFunction
 
 Bool Function IsBeverage(Form akItem)
-    {True for a food Potion whose name contains a drink word (ale, wine, mead, ...). By name
-     because vanilla has no beverage keyword.}
-    If !akItem
-        Return false
-    EndIf
-
-    Potion potionForm = akItem as Potion
-    If !potionForm || !potionForm.IsFood()
-        Return false
-    EndIf
-
-    String itemName = SeverActionsNative.StringToLower(akItem.GetName())
-
-    If SeverActionsNative.StringContains(itemName, "ale")
-        Return true
-    ElseIf SeverActionsNative.StringContains(itemName, "wine")
-        Return true
-    ElseIf SeverActionsNative.StringContains(itemName, "mead")
-        Return true
-    ElseIf SeverActionsNative.StringContains(itemName, "milk")
-        Return true
-    ElseIf SeverActionsNative.StringContains(itemName, "sujamma")
-        Return true
-    ElseIf SeverActionsNative.StringContains(itemName, "flin")
-        Return true
-    ElseIf SeverActionsNative.StringContains(itemName, "shein")
-        Return true
-    ElseIf SeverActionsNative.StringContains(itemName, "mazte")
-        Return true
-    ElseIf SeverActionsNative.StringContains(itemName, "brew")
-        Return true
-    ElseIf SeverActionsNative.StringContains(itemName, "cider")
-        Return true
-    ElseIf SeverActionsNative.StringContains(itemName, "grog")
-        Return true
-    ElseIf SeverActionsNative.StringContains(itemName, "lager")
-        Return true
-    ElseIf SeverActionsNative.StringContains(itemName, "stout")
-        Return true
-    ElseIf SeverActionsNative.StringContains(itemName, "brandy")
-        Return true
-    ElseIf SeverActionsNative.StringContains(itemName, "rum")
-        Return true
-    ElseIf SeverActionsNative.StringContains(itemName, "whiskey")
-        Return true
-    ElseIf SeverActionsNative.StringContains(itemName, "vodka")
-        Return true
-    ElseIf SeverActionsNative.StringContains(itemName, "water")
-        Return true
-    ElseIf SeverActionsNative.StringContains(itemName, "juice")
-        Return true
-    ElseIf SeverActionsNative.StringContains(itemName, "tea")
-        ; Avoid false positives: "steak" contains "tea"
-        If !SeverActionsNative.StringContains(itemName, "steak")
-            Return true
-        EndIf
-    EndIf
-
-    Return false
+    Potion food = akItem as Potion
+    Return food && food.IsFood() && HungerRestoreFor(akItem) == HUNGER_BEVERAGE
 EndFunction
 
 Int Function GetTrackedFollowerCount()

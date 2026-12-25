@@ -1,6 +1,11 @@
 customCategory: items
 name: StopReading
 description: "Use when the speaker, reading aloud, has read to the end or finished sharing their thoughts on it, is told to stop, or something needs their attention: they close the book and put it away."
+version: 2
+label: stop reading
+summary: "Close the book the speaker is reading aloud and put it away."
+category: items
+risk: normal
 questEditorId: SeverActions
 scriptName: SeverActions_Loot
 executionFunctionName: StopReading_Execute

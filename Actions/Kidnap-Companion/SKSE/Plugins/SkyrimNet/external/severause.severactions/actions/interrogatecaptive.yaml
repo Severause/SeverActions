@@ -1,6 +1,11 @@
 customCategory: sa_captives
 name: InterrogateCaptive
 description: "Use when {{ player.name }} tells the speaker to question a held captive (make them talk, get the truth out of them) and the questioning starts now. From then on the captive breaks under pressure and gives up true secrets, names and hidden valuables when asked; the questions and answers happen in conversation. Needed once per captivity. Not for planning an interrogation."
+version: 2
+label: question the captive
+summary: "Start questioning a held captive now on the player's word."
+category: combat
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Kidnap
 executionFunctionName: InterrogateCaptive
@@ -10,6 +15,8 @@ parameterMapping:
     description: the companion doing the interrogating
   - type: dynamic
     name: targetName
+    slot: captive
+    kind: text
     description: "the captive's name, approximate is fine; leave empty when only one captive is held"
     optional: true
     default: ""
@@ -32,10 +39,10 @@ eligibilityRules:
     logicalOperator: "OR"
     required: true
   - conditions:
-      - decoratorName: "is_sever_follower"
+      - decoratorName: "sever_roster_status"
         arguments: ["currentActor"]
-        comparisonOperator: "!="
-        expectedValue: ""
+        comparisonOperator: "=="
+        expectedValue: "member"
     logicalOperator: "AND"
     required: true
   - conditions:

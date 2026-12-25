@@ -1,32 +1,21 @@
-{# Render-mode gate — "action" covers buy/sell/vendor drill-downs. #}
-{% if render_mode == "transform" or render_mode == "full" or render_mode == "thoughts" or render_mode == "action" %}
-{% if actorUUID and actorUUID != 0 and not is_player(actorUUID) %}
-{% if sever_in_scene(actorUUID) == "" %}
-{# Shop stock shows only while the merchant is at their shop during its hours (sever_at_shop: the vendor faction's own
-   place and hours, as the game offers the barter topic; works in every language and for any merchant). #}
+{% if render_mode == "full" or render_mode == "thoughts" or render_mode == "transform" or render_mode == "action" %}
+{% if actorUUID and actorUUID != 0 and not is_player(actorUUID) and sever_in_scene(actorUUID) == "" %}
 {% if sever_at_shop(actorUUID) != "" %}
-{% set merchant_inventory = get_merchant_inventory(actorUUID) %}
-{% if merchant_inventory.items and length(merchant_inventory.items) > 0 %}
-
+{# Render workers only read snapshots. A customer's price never belongs to a different buyer. #}
+{% set shop_quote = sever_merchant_inventory(actorUUID) %}
+{% set _v2 = sever_actions_v2(actorUUID) != "" %}
+{% if shop_quote != "" %}
+{% if default(responseTarget.type, "none") == "npc" %}
+For another customer's meal or trade, use only the terms of their current order. Never apply the player's prices to them. If no price is known, check before committing.
+{% else %}
 ## Your Shop Inventory
-
-{% set price_multiplier = 4.5 %}
-{% for item in merchant_inventory.items %}
-{% set item_name = default(item.name, "") %}
-{% if item_name == "" %}{% set item_name = get_form_name(item.formID) %}{% endif %}
-{% if item_name != "" and item.value > 0 -%}
-{% set adjusted_value = round(item.value * price_multiplier, 0) %}
-- {{ item_name }}: {{ item.count }} ({{ adjusted_value }} gold)
-{% endif %}
-{% endfor %}
-
-## Pricing Guidelines
-
-These are your usual asking prices. Start from them and don't volunteer discounts.
-- A good customer or a bulk purchase may earn 5-15% off, and a member of your own faction 10-20%.
-- If {{ player.name }} haggles, charms or leans on you and it works, you may come down by up to 20%; if it doesn't, hold firm.
-- For rare items, low stock or a difficult customer, keep the price high.
-- Never go below 60% of your usual price.
+Only items within this list are offered for sale. Furniture, nearby food, carried items and personal possessions are separate. A different kind of pie, soup or drink is a different item.
+{{ shop_quote }}
+## End of merchandise
+If an item is missing, say you have none for sale. You may offer an actual alternative by name. Never charge for irritation. Refuse service if you wish.
+On the buyer's assent to a priced order, including a brief "deal" or "here you are", {% if _v2 %}use the **sell items** action and name the buyer, the exact stock names, each quantity and the total price.{% else %}use Economy with SellItem, buyer, exact stock name, quantity and basket total.{% endif %} A price question alone never authorizes a handover. Speak as if awaiting payment until a purchase succeeds.
+These amounts are for one item sold to {{ player.name }}. Verified amounts were seen in barter. Calculated amounts are working quotes. Speak naturally and leave the calculation to the ledger. If a price is unavailable, offer to check it. Never invent an amount or sell the currency itself.
+For a basket multiply each unit price by its quantity and add the results. Use the agreed total once. When buying from {{ player.name }}, these selling prices do not apply in reverse: agree a figure, and if the purchase is refused with the correct total, offer that total instead.
 {% endif %}
 {% endif %}
 {% endif %}

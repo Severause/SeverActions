@@ -1,6 +1,11 @@
 customCategory: sa_captives
 name: MoveCaptive
 description: "Use when {{ player.name }} tells the speaker to move a captive already being held to a new place (somewhere safer, out of sight, a named house) and it happens now. The speaker goes to the captive, marches them bound there and keeps guard. Not for talk of moving them later. To lead the captive along with the group, RestrainNPC; to free them, ReleaseCaptive."
+version: 2
+label: move the captive
+summary: "Take a captive already held to a new place now."
+category: combat
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Kidnap
 executionFunctionName: MoveCaptive
@@ -10,11 +15,14 @@ parameterMapping:
     description: the companion moving the captive (may differ from the original kidnapper)
   - type: dynamic
     name: targetName
+    slot: captive
+    kind: text
     description: "the captive's name, approximate is fine; leave empty when only one captive is held"
     optional: true
     default: ""
   - type: dynamic
     name: destination
+    kind: text
     description: "the new place to hold them: a named location, house or interior (e.g. 'Breezehome')"
 enabled: true
 defaultPriority: 9
@@ -35,10 +43,10 @@ eligibilityRules:
     logicalOperator: "OR"
     required: true
   - conditions:
-      - decoratorName: "is_sever_follower"
+      - decoratorName: "sever_roster_status"
         arguments: ["currentActor"]
-        comparisonOperator: "!="
-        expectedValue: ""
+        comparisonOperator: "=="
+        expectedValue: "member"
     logicalOperator: "AND"
     required: true
   - conditions:

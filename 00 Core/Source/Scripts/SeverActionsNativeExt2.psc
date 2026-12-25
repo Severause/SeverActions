@@ -1108,6 +1108,9 @@ ObjectReference Function Sched_GetHomeAnchor(Actor akActor) Global Native
 {The home marker akActor's tracked link names, None when there is none or it is not usable (also on an older DLL).}
 
 Int Function LinkedRef_Probe(Actor akActor, ObjectReference akTarget, Keyword akKeyword) Global Native
+; True while akActor's tracked link under akKeyword is an actor (a steward visit). Compared by address,
+; so a freed target is never handed to the VM.
+Bool Function LinkedRef_HeldByActor(Actor akActor, Keyword akKeyword) Global Native
 {akActor's link under akKeyword, judged by address so a script is never handed its target: 1 none, 2 akTarget,
  0 another target (also on an older DLL).}
 
@@ -1123,6 +1126,9 @@ Int Function Sched_NoteHold(Actor akActor, Int aiReason) Global Native
  Assigned NPCs card and for Sched_GetTransitionDue, which leaves a noted block out. The DLL reads what
  _SchedHoldBlock reads at this call and keeps it only if it still shows the block, so note once the caller's own
  changes to her are done. Returns the previous code (0 when none). Not saved: cleared on revert.}
+
+Function Sched_ReportHandoff(Actor akActor, Int aiType, String asOutcome) Global Native
+{Schedule verifier handoff boundary. Only committed changes start a new recovery budget.}
 
 Actor[] Function Sched_GetAssignedRows() Global Native
 {Every living actor whose row holds a home, a work spot or a relax spot, follower or not, sorted by FormID.}
@@ -1403,6 +1409,11 @@ Bool Function Native_Outfit_ResumeLockOwned(Actor akActor, Int aiToken, Int aiGr
 ; the engine strips the protected piece to make room. 0 when none (or an older DLL).
 Int Function Native_Outfit_WornProtectedSlotMask(Actor akActor) Global Native
 
+Int[] Function Debt_ApplyChange(Int id, Int delta, Bool forgive = False) Global Native
+{Signed applied delta and balance, or an empty array when no change was made.}
+Int Function Debt_EndAgreement(Int id, Actor creditor, Actor debtor) Global Native
+{Stop future charges. Returns the final balance or -1 for a stale or mismatched agreement.}
+
 ; The MCM Economy page's debt lines (D34): one per resolvable debt between the
 ; player and a counterparty, in store order, "Name: <amount>g" plus
 ; " (rate, reason, due)" when any is set. True = debts owed to the player, false =
@@ -1427,6 +1438,10 @@ Int Function Survival_SetPenalty(Actor akActor, Int aiKind, Int aiPenalty) Globa
 ; The game hours a tracked follower lay in a bed since the last call, at most afMaxHours (SurvivalRestCore.h): each
 ; hour is returned once, a Wait or Sleep skip included. 0 out of bed, or on an older DLL.
 Float Function Survival_TakeBedRest(Actor akActor, Float afMaxHours) Global Native
+; Signed cold rate in points/hour. Returns awake hours, or -1 if tracking was stopped.
+Float Function Survival_Advance(Actor akActor, Float hours, Float bed, Float slept, Float hungerRate, Float fatigueRate, Float coldPerHour) Global Native
+Function Survival_ExpectUse(Actor akActor, Form akItem) Global Native
+Float Function Survival_ApplyMeal(Actor akActor, Int restore, Bool isMeal) Global Native
 ; Whether the actor's needs were ever set: a follower at 0/0/0 is rested and fed, not new. False on an older DLL.
 Bool Function Survival_HasNeeds(Actor akActor) Global Native
 ; Whether the food is on the party's food blacklist (FoodBlacklistCore.h): no follower eats it unless told to.
@@ -1719,6 +1734,9 @@ Function Brawl_StripMark(Actor akActor, Int aiBits, Faction akSparFaction = None
 {Adds aiBits to akActor's record, making one when they have none; akSparFaction, when given, is the spar faction.}
 Function Brawl_StripUnmark(Actor akActor, Int aiBits) Global Native
 {Clears aiBits from akActor's record; a record left with no bits is dropped. None: nothing.}
+Int Function Brawl_Session(Actor akActor) Global Native
+{Positive ID for this unarmed fight. Zero outside it, including armed duels.}
+
 Int Function Brawl_StripBits(Actor akActor) Global Native
 {akActor's bits, 0 for no record. None: the bits any record holds.}
 Faction Function Brawl_StripSparFaction(Actor akActor) Global Native
@@ -1810,6 +1828,9 @@ Bool Function Letter_BeginWriting(Actor akWriter, Actor akRecipient, String asMa
  one or has just handed one over. The finished note comes
  with the SeverActions_LetterWritten ModEvent: sender = akWriter, strArg = "<note>|<recipient>", FormIDs as signed decimals.}
 
+Int Function Letter_HandOff(Int ticket, Actor akSender, Actor akCourier, String asSubject, String asBody, String asReason, String asSenderName) Global Native
+{Commit one courier queue head. 0 retry, 1 new note, 2 rejoined fragment, 3 already acknowledged.}
+
 Bool Function Letter_DropIfMoot(Actor akSender, String asReason) Global Native
 {True when a waiting letter is no longer worth carrying: a raise letter whose ask is settled or is an
  earlier one, or any with raise letters turned off. The sender then no longer counts on it having been sent.}
@@ -1817,3 +1838,40 @@ Bool Function Letter_DropIfMoot(Actor akSender, String asReason) Global Native
 ; SunHelm Survival swaps a waterskin only for a drink it sees: after a RemoveItem of one, the next emptier skin goes
 ; to whoever the larder took it from, else to akDrinker. Anything else, or SunHelm absent: nothing.
 Function SunHelm_LeaveNextWaterskin(Actor akDrinker, Form akDrunk) Global Native
+
+; Commission mutations return only after inventory and active order state agree.
+Int Function Commission_Place(Actor crafter, Actor customer, Form item, Int count, String itemName, String crafterName, String customerName, Int priceTotal, Int depositPaid, Float etaDays) Global Native
+Bool Function Commission_Collect(Int id, Actor crafter, Form item, Int count, Int balance) Global Native
+Int Function Commission_Cancel(Int id, Int refund) Global Native
+
+Int Function Assessment_CommitOpinions(Actor assessor, Int sequence, Actor[] snapshot, String response) Global Native
+Bool Function Assessment_ValidBond(String response) Global Native
+
+; Opt-in, follower-funded meal from an open shop after personal and shared food ran out.
+; Narrative text only. Inventory resolution and payment still use the original form and quote.
+String Function Survival_MealText(String kind, String item, String buyer, String seller, Int gold) Global Native
+Bool Function Survival_RequestMeal(Actor buyer) Global Native
+Form[] Function Survival_VisitForms(Int ticket) Global Native
+Int Function Survival_BeginMeal(Int ticket) Global Native
+Int Function Survival_PollMeal(Int ticket) Global Native
+Function Survival_EndMeal(Int ticket, String reason) Global Native
+; origin mirrors Provision::Source. 0 ticket settlement, 1 BuyItem, 2 SellItem, 3 BuyMeal.
+; Result 0 ordinary trade, 1 handled, 2 settled, 3 unable to start a meal.
+Int Function Survival_MealTrade(Actor buyer, Actor seller, String item, Int quantity, Int total, Int ticket, Int origin) Global Native
+
+; One actor-bound offer. A confirmation token is single use and cleared on load.
+String[] Function Agreement_Prepare(Actor who, String mode, String service, String place, String job, String weekly, String upfront, String total, String reference, String payKind = "auto", String objective = "", String principal = "") Global Native
+String Function Magelight_AgreementPrompt(Actor who, Int token, Bool openCard) Global Native
+Bool Function Agreement_ReplaceWait(Actor who, Int handle) Global Native
+Bool Function Agreement_Copy(Actor who, Int token) Global Native
+Bool Function Agreement_Start(Actor who, Int token) Global Native
+String Function Agreement_Failure(Actor who, Int token) Global Native
+Bool Function Agreement_Finish(Actor who, Int token, Bool started, String reason = "") Global Native
+Bool Function Agreement_Blocks(Actor who, String service) Global Native
+ObjectReference[] Function Container_Candidates(Actor who, String containerName, String containerRefID) Global Native
+String Function Container_Identity(Actor who, ObjectReference target, Bool reached, Bool requireOpen) Global Native
+String[] Function Review_Take(Actor who, Int ticket) Global Native
+Bool Function Review_ClaimSale(Actor who) Global Native
+; Hands back a claim whose sale was refused, so the next attempt goes through.
+Function Review_ReleaseSale(Actor who) Global Native
+Bool Function Review_HandoffAllowed(Actor seller) Global Native

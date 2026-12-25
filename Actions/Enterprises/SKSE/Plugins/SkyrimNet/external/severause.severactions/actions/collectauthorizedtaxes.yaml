@@ -1,6 +1,11 @@
 customCategory: sa_taxes
 name: CollectAuthorizedTaxes
 description: "Use when {{ player.name }} agrees to pay the Final Audit's assessed back-taxes, or hands over the coin: the full sum leaves {{ player.name }}'s purse and the audit detail stands down. A grudging or sarcastic yes counts; a question, a deflection or a stall does not. If {{ player.name }} is short of the sum, the demand stands. The General's call; his escort acts only if he has fallen."
+version: 2
+label: collect the taxes
+summary: "Take the Final Audit's back-taxes, which the player has agreed to pay."
+category: economy
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_Enterprises
 executionFunctionName: CollectAuthorizedTaxes

@@ -6,12 +6,12 @@
 </p>
 
 <p align="center">
-  <code>132 Actions</code> &nbsp;&middot;&nbsp; <code>83 Prompt Templates</code>
+  <code>141 Actions</code> &nbsp;&middot;&nbsp; <code>86 Prompt Templates</code>
 </p>
 
 <p align="center">
   <code>Skyrim SE &middot; AE &middot; VR</code> &nbsp;&middot;&nbsp; <code>SkyrimNet 0.25+</code> &nbsp;&middot;&nbsp;
-  <code>Magelight UI 1.12 included</code>
+  <code>Needs Magelight UI &middot; Phantasm</code>
 </p>
 
 <p align="center">
@@ -21,6 +21,10 @@
 > [!IMPORTANT]
 > **SeverActions 4.x needs SkyrimNet 0.25 (beta 25) or newer.** On an older SkyrimNet, none of its actions, prompts
 > or triggers load.
+>
+> **Magelight UI and Phantasm are separate downloads since 4.9.5.** Install
+> [Magelight UI](https://www.nexusmods.com/skyrimspecialedition/mods/193303) for the menu and
+> [Phantasm](https://www.nexusmods.com/skyrimspecialedition/mods/197470) for the pictures.
 >
 > **Upgrading from 3.9.x?** Reinstall with **Replace**; don't merge into the old mod. See
 > [Installing and upgrading](#installing-and-upgrading).
@@ -33,6 +37,19 @@
 ---
 
 ## What's new in 4.9
+
+**4.9.5 Signed and Sealed**
+
+- **Magelight UI and Phantasm are no longer included**: install each from its own Nexus page, so an older copy inside
+  SeverActions can't override yours.
+- **Agreements you sign before gold moves**: a paid journey with a task, weekly work, joining you, escorting you or
+  attending someone else, with an Assignments page that follows a paid journey to its report.
+- **Merchants quote the barter price**, commissions can be cancelled, and rent and wages run until you end them.
+- **Followers can buy their own meal**: off until you set a meal budget on the Survival page.
+- **Several captives at once**: one person can lead up to eight, with or without Leash Framework.
+- **Never Bring**: tell retainers which items to leave out, with fewer quest items among their goods.
+- **And more**: courier letters wait until you have them, no brawls lost without a punch, checked home and work
+  routines, and city trips that stay in the city.
 
 **4.9.4 Pen and Pardon**
 
@@ -129,29 +146,29 @@ nothing.
 
 | Installer option | Ticked by default | Actions | What NPCs can do |
 |---|:---:|---:|---|
-| **Basic Actions** | Yes | 18 | Tag along with you without joining your party (and stop), pick up, use (eat or drink), give, take or bring items, search and loot containers and corpses, read books aloud, write out a letter or writ and hand it over, cast spells, teach you a spell or learn one from you, teach you a Shout (one Word of Power per lesson), and hand you a house or business |
-| **Travel Actions** | Yes | 3 | Travel to a named place, a direction (outside, upstairs), a nearby feature (the bar, the forge) or one of your markers; change pace on the way, or call the trip off |
-| **Combat Actions** | Yes | 5 | Attack someone, call off a fight, or yield; with the outlaw truce on, an outlaw who stopped you at their camp lets you pass or turns the camp on you |
+| **Basic Actions** | Yes | 23 | Tag along with you without joining your party (and stop), pick up, use (eat or drink), give, take or bring items, search and loot containers and corpses, read books aloud, write out a letter or writ and hand it over, cast spells, teach you a spell or learn one from you, teach you a Shout (one Word of Power per lesson), and hand you a house or business |
+| **Travel Actions** | Yes | 4 | Travel to a named place, a direction (outside, upstairs), a nearby feature (the bar, the forge) or one of your markers; change pace on the way, or call the trip off |
+| **Combat Actions** | Yes | 6 | Attack someone, call off a fight, or yield; with the outlaw truce on, an outlaw who stopped you at their camp lets you pass or turns the camp on you |
 | **Brawl Actions** | Yes | 4 | Non-lethal fist fights between you and an NPC, or between two NPCs: challenge, accept, decline, forfeit. Weapons and spells are taken away for the fight and given back after |
 | **Outfit Actions** | Yes | 8 | Put on or take off pieces by name, undress and get dressed, save and apply outfit presets, and set the outfit an NPC changes into by themselves (town, adventure, home, sleep, combat, rain, snow) |
 | **Furniture Actions** | Yes | 1 | Sit, lie down or kneel to pray at nearby chairs, benches, beds and shrines; NPCs get up by themselves when you walk away |
-| **Economy Actions** | No | 10 | Give gold, ask for payment, buy or sell an item at an agreed price in one step, and keep debts: tabs, credit limits, due dates, recurring charges, repaying, reducing and forgiving |
+| **Economy Actions** | No | 14 | Give gold, ask for payment, buy or sell an item at an agreed price in one step, and keep debts: tabs, credit limits, due dates, recurring charges, repaying, reducing and forgiving |
 | **Enterprises Actions** | No | 26 | Hire retainers to run ventures for you and settle their pay, raises, loans and grievances; appoint hold stewards; ease or raise hold taxes; the Imperial Treasury's Final Audit; outlaw camps sworn to you and their war bands; standoffs with hired thugs |
 | **Crafting Actions** | No | 5 | Walk to a forge, alchemy lab or cooking pot and craft, brew or cook; take a commission a smith or tailor makes over a few days for you to collect |
-| **Arrest Actions** | No | 15 | Guards arrest, are dispatched across cells, search homes for evidence and escort prisoners to jail (a prisoner can plead once on the way); jarls and housecarls order arrests rather than making them; delivered prisoners are judged |
-| **Follower Actions** | Yes | 6 | Recruit a companion, dismiss them, tell them to wait or follow again, and assign a home; a badly treated companion may leave on their own |
-| **Kidnap and Captive Actions** | No | 8 | Any NPC can restrain someone and lead them, tie a captive to furniture or release them; your companions can also move, untie and interrogate captives, and kidnap for ransom (with Enable Kidnap Actions, off by default) |
+| **Arrest Actions** | No | 24 | Guards arrest, are dispatched across cells, search homes for evidence and escort prisoners to jail (a prisoner can plead once on the way); jarls and housecarls order arrests rather than making them; delivered prisoners are judged |
+| **Follower Actions** | Yes | 9 | Recruit a companion, dismiss them, tell them to wait or follow again, and assign a home; a badly treated companion may leave on their own |
+| **Kidnap and Captive Actions** | No | 8 | Any NPC can restrain someone and lead them (up to eight captives at a time), tie a captive to furniture or release them; your companions can also move, untie and interrogate captives, and kidnap for ransom (with Enable Kidnap Actions, off by default) |
 | **OSL Aroused - Modify Arousal Action** / **SL Aroused - Modify Arousal Action** | No | 1 + 1 | Adjust an NPC's arousal (pick one of the two, or none). "SL Aroused" means SLO Aroused (SexLabAroused.esm), which works with OStim or SexLab |
 | **Sever's Hearth (Camp System)** | Yes | 7 | Make and break camp, promote a camp to the base, upgrade or break the base, and go to the camp or the base |
 
-118 actions in all. The two arousal actions are alternatives, so a single install offers at most 117.
+141 actions in all. The two arousal actions are alternatives, so a single install offers at most 140.
 
 ### Context prompts
 
 Prompts put live game state into what the AI reads, so NPCs *know* things rather than inventing them; others drive the
 background AI calls (relationship assessments, quest memory, off-screen life, retainer stories) or are the bios of the
-pack's own characters. There are 78 templates, most chosen on the installer's Prompt Modules page. The largest options
-are **Core Awareness** (39, the Enterprises prompts included) and **Follower Companion** (14); the Outfit, Economy and
+pack's own characters. There are 86 templates, most chosen on the installer's Prompt Modules page. The largest options
+are **Core Awareness** (40, the Enterprises prompts included) and **Follower Companion** (18); the Outfit, Economy and
 Crafting action options and Sever's Hearth carry their own.
 
 Ticked by default: Core Awareness, NPC Familiarity & Reputation, Combat Awareness, Brawl Awareness, Follower Companion
@@ -354,8 +371,8 @@ the game (people, places, items, quests) appear as the game shows them.
 
 | | |
 |---|---|
-| **Required** | Skyrim SE 1.5.97, AE 1.6.x or 1.7.x, or Skyrim VR 1.4.15 · SKSE64 (2.3.0 or newer on 1.7.x), or SKSEVR on VR · Address Library for SKSE Plugins (the VR Address Library on VR) · [SkyrimNet](https://www.nexusmods.com/skyrimspecialedition/mods/148913) 0.25 (beta 25) or newer · PapyrusUtil · the latest Microsoft Visual C++ Redistributable 2015-2022 (x64), which the menu needs |
-| **Included** | Magelight UI 1.12.5, which draws the menu, popups and quick wheel, and Phantasm 1.3.4, which draws the Outfits mirror, the item view and the automatic faces; both always install with the core · Sever's Hearth, the camp system, on its own installer page |
+| **Required** | Skyrim SE 1.5.97, AE 1.6.x or 1.7.x, or Skyrim VR 1.4.15 · SKSE64 (2.3.0 or newer on 1.7.x), or SKSEVR on VR · Address Library for SKSE Plugins (the VR Address Library on VR) · [SkyrimNet](https://www.nexusmods.com/skyrimspecialedition/mods/148913) 0.25 (beta 25) or newer · PapyrusUtil · [Magelight UI](https://www.nexusmods.com/skyrimspecialedition/mods/193303) 1.5.0 or newer (the latest is best), which draws the menu, popups and quick wheel · [Phantasm](https://www.nexusmods.com/skyrimspecialedition/mods/197470), the latest version, which draws the Outfits mirror, the item view and the automatic faces; everything else works without it · the latest Microsoft Visual C++ Redistributable 2015-2022 (x64), which the menu needs |
+| **Included** | Sever's Hearth, the camp system, on its own installer page |
 | **Recommended** | SkyUI, only for the MCM |
 | **Optional** | See [Compatibility](#compatibility) |
 | **No longer needed** | PrismaUI and UIExtensions. Papyrus MessageBox is optional now, only a fallback for when one of SeverActions' own popups can't open |
@@ -364,8 +381,7 @@ SeverActions also does not need powerofthree's Papyrus Extender, JContainers, Co
 powerofthree's Tweaks.
 
 PrismaUI can stay installed for other mods, such as SkyrimNet's chat; SeverActions won't open its menu or popups while
-that chat has focus. If you also install Magelight UI as its own mod, let the newer copy win: it must be 1.5.0 or
-newer.
+that chat has focus.
 
 **Load order**: place SeverActions after SkyrimNet; otherwise the order doesn't matter. `SeverActions.esp` uses a full
 plugin slot; `SeversHearth.esp` and the AI Overhaul patch are ESL-flagged.
@@ -401,8 +417,9 @@ plugin slot; `SeversHearth.esp` and the AI Overhaul patch are ESL-flagged.
 
 ### New install
 
-Install the archive with a mod manager and pick your options in the installer. The core and Magelight UI always
-install; your choices decide which actions and context prompts the AI gets, plus the compatibility patches, the adult
+Install [Magelight UI](https://www.nexusmods.com/skyrimspecialedition/mods/193303) and
+[Phantasm](https://www.nexusmods.com/skyrimspecialedition/mods/197470), then this archive, with a mod manager, and pick
+your options in the installer. The core always installs; your choices decide which actions and context prompts the AI gets, plus the compatibility patches, the adult
 content and Sever's Hearth. Except for Sever's Hearth, every script installs either way, so leaving an option out
 breaks nothing.
 
@@ -416,6 +433,13 @@ Prompt options are separate from action options. An area's actions and its promp
 together (Arrest Actions with the Arrest/Crime prompts, for example), but nothing breaks if you don't.
 
 No mod manager? Follow `MANUAL_INSTALL.txt` at the root of the archive, which lists the folders to copy.
+
+### Upgrading from 4.9.4 or older
+
+- Install **Magelight UI** and **Phantasm** as their own mods if you haven't: SeverActions included both up to 4.9.4.
+  After a Replace, it no longer matters where they sit next to SeverActions in your load order.
+- Install SeverActions with **Replace**, not Merge, which clears out the old copies of both.
+- If one is missing or too old, or an old copy from SeverActions is still in the way, a message at the main menu says so.
 
 ### Upgrading from 3.9.x
 
@@ -513,8 +537,12 @@ SeverActions as a clean replace; if the box comes back, check that SKSE and Addr
 - Read `Magelight.log`. "GetLastError=126" means Windows could not load the menu's runtime: check that the runtime
   files in `Data\SKSE\Plugins\Magelight\` are there, then install or repair the latest Microsoft Visual C++
   Redistributable 2015-2022 (x64).
-- "SeverActions interface is not installed" means the menu files are missing: reinstall. If you also have Magelight UI
-  as its own mod, let the newer copy win.
+- A message at the main menu that Magelight UI is missing or too old means just that: install or update it from
+  [its own page](https://www.nexusmods.com/skyrimspecialedition/mods/193303). If it says too old and you have the latest,
+  another mod is overwriting it with an older copy.
+- A message that an old copy from SeverActions is in use means an earlier version was merged into: reinstall
+  SeverActions with Replace.
+- "SeverActions interface is not installed" means SeverActions' own menu files are missing: reinstall it.
 - On flat Skyrim the quick wheel does nothing until you bind its key.
 
 **A follower is stuck or acting strange.** On their Companions page, the ⋮ menu has Clear Packages, Soft Reset (clears
@@ -560,7 +588,7 @@ source and the build and release tooling live in the private development reposit
 .\build-ui.ps1
 
 # Build the installer zip - the only supported way to package it (a -dev suffix for test zips).
-# It stages both native plugins and Magelight UI from their build folders, so build those first.
+# It stages both native plugins, so build those first. Magelight UI and Phantasm are separate mods.
 .\build_fomod_zip.ps1 -Version "X.Y.Z-dev"
 
 # Lint before any release: 25 checks, each guarding a failure class that once shipped
@@ -583,8 +611,8 @@ See `CLAUDE.md` for conventions, `RELEASING.md` for the release procedure and `a
 
 - **Author** — Severause
 - **[SkyrimNet](https://www.nexusmods.com/skyrimspecialedition/mods/148913)** by MinLL, which this builds on
-- **Magelight UI**, bundled, draws the in-game menu. It uses the Ultralight runtime; the licences and notices install to
-  `Data/SKSE/Plugins/Magelight/license`
+- **[Magelight UI](https://www.nexusmods.com/skyrimspecialedition/mods/193303)** draws the in-game menu, and
+  **[Phantasm](https://www.nexusmods.com/skyrimspecialedition/mods/197470)** its live pictures
 - The native plugins are built with CommonLibSSE-NG (MinLL's CommonLibVR), DirectXTex, DirectXTK, DirectXMath,
   OpenVR, fmt, spdlog, xbyak, nlohmann/json, rapidcsv and MinHook, and include Tailor's MIT API header; their
   licences install to `Data/SKSE/Plugins/SeverActions/Licenses`

@@ -87,7 +87,7 @@ These are the explicit banter topics this party has already used. **Do not pick 
 - {% if today >= 0 and existsIn(r, "day") %}[{% if r.day >= today %}today{% else if r.day == today - 1 %}yesterday{% else %}{{ today - r.day }} days ago{% endif %}] {% endif %}{{ r.speaker }} & {{ r.target }}: "{{ r.topic }}"
 {% endfor %}
 {% else %}
-No prior banter topics on record. Wide-open field.
+No previous topics recorded.
 {% endif %}
 
 ## Rotation Pressure — recent speakers and recent pairs
@@ -123,7 +123,7 @@ Banter goes stale fastest when the same pair trades lines every time with the sa
 2. With only two companions here, this pair is the only option: vary who opens and what about.
 {% endif %}
 {% else %}
-No recent banters on record — any pair is fair game. Pick the most thematically interesting pair, not just the highest-affinity one.
+No recent banters on record — any pair is fair game. Choose by what just happened.
 {% endif %}
 
 ## Scene Context
@@ -140,81 +140,17 @@ Weather outdoors: {% if currentWeather.isRaining %}raining{% elif currentWeather
 {% if followerCount >= 2 and silentRound and length(spokenEvents) == 0 and length(otherEvents) == 0 %}
 {% raw %}{"banter":null}{% endraw %}
 {% else if followerCount >= 2 %}
-Decide whether any two companions should spontaneously start a conversation right now. You are the director — you pick the pair and topic, SkyrimNet handles the actual dialogue.
-
-Guidelines:
+Choose a pair only if one has a reason to speak to the other right now. Silence is fine.
 {% if silentRound %}
-- **This round leans silent.** Output {"banter":null} and nothing else, unless "Recent Events" or "What Else Is On Record" show something from the last few minutes that a companion would plainly react to: a death, a crime, a remark aimed at them and left unanswered.
+Prefer silence unless a recent public event clearly calls for a reaction.
 {% else %}
-- **This round leans toward talk.** Pick the pair with the best reason to speak. Output {"banter":null} only when no pair has a reason, or the rotation rules exclude every pair.
+An ordinary shared detail is enough if it matters to these two people. A complaint, a practical suggestion or a dry aside can stand alone.
 {% endif %}
-- Banter should feel organic — not forced, not random. There should be a REASON two people talk.
-- Higher affinity pairs talk more often. Low affinity pairs may argue, snipe, or avoid each other.
-- Mood matters: a companion at -50 mood is not going to crack jokes. They might complain, brood, or snap.
-- Consider what just happened, as far as the lists above show it: a death or a crime moments ago invites a reaction, and so does a remark nobody answered. With nothing recent on record, the place, the hour and the weather under "Scene Context" can prompt a comment, or someone breaks a long silence.
-- Consider personality compatibility from their bios: a scholarly mage and a brash warrior have different interests. That can create interesting conversations OR awkward silence.
-
-### Step 1: identify the angle (who is opening on whom, and why)
-
-Before picking a topic, lock in:
-1. **Who initiates** — the speaker. Pick whichever of the pair more naturally opens this beat: extroverts, opinionated types, people with a stake in the subject.
-2. **What the speaker wants from the target** — to tease them, confess to them, ask them, warn them, agree/disagree with them, contradict them, share an observation with them. The topic must serve this want.
-3. **Why now** — a recent event, a place they just entered, an old grievance resurfacing, the silence growing awkward. There should be a beat reason, not just a topic in a vacuum.
-
-### Step 2: pick a beat type, then phrase the topic as a directive
-
-Cycle through different beat types over time so the same pair doesn't always do the same kind of exchange. **CRITICAL — phrasing convention:** SkyrimNet feeds your topic to the speaker as the literal cue `"speak about <topic>"`. If your topic reads as a generic question or noun phrase (e.g. `"whether mages are reliable partners"`), the speaker will answer it as an essay prompt instead of addressing the target. **Phrase the topic as the speaker's action toward the target — lead with a verb and name the target.**
-
-Bad: `"whether mages make reliable partners in a real fight"` → answered as an essay
-Good: `"warn Daegon that mages fold the moment a blade gets close"`
-
-Bad: `"the brother who didn't make it home"` → drifts into private monologue
-Good: `"open up to <target> about the brother who didn't make it home"`
-
-Bad: `"the cracked statue in this temple"` → could be muttered to no one
-Good: `"point out the cracked statue to <target> and ask what god they think it was"`
-
-Categories (with example seeds — already in directive form; do NOT copy verbatim, mine the bios instead; a seed marked (on record) is only usable when the lists above show that event):
-
-- **Personal / vulnerable** — confession, regret, dream, family memory, missing someone, an old wound resurfacing
-  * "confess to <target> the recurring dream that's been keeping them up"
-  * "ask <target> whether they ever go back to the homestead in their head"
-  * "admit to <target> what they're actually afraid of becoming"
-- **Reactive / situational** — the player's last action, a stranger they passed, a place they just entered, a thing on the road
-  * "ask <target> what they made of what {{ player.name }} just said" (on record)
-  * "tell <target> what they think of the death they both just saw" (on record)
-  * "point out the cracked statue to <target> and wonder which god it was"
-- **Banter / friendly friction** — ribbing, teasing, mild disagreement
-  * "rib <target> about how long they take to choose a drink"
-  * "challenge <target> to settle once and for all who can outdrink whom"
-  * "needle <target> about what they said a moment ago" (on record)
-- **Speculation / philosophical** — rumors, prophecy, "what if", afterlife, the Divines, magic theory
-  * "ask <target> what they think the Greybeards actually do up there"
-  * "float to <target> whether daedra dream the way people do"
-  * "ask <target> what they'd spend a hundred consequence-free septims on"
-- **Cultural / heritage** — explaining their people's view, comparing customs, food/drink/song they miss
-  * "complain to <target> that no inn south of home serves the dish right"
-  * "teach <target> a saying from their province and dare them to translate"
-  * "warn <target> that what they just said is a killing insult back home"
-- **Tactical / craft** — weapon preferences, fight critique, a trap they remembered, gear talk
-  * "argue with <target> over why daggers beat maces in close quarters"
-  * "ask <target> why they carry that weapon and not a better one"
-  * "warn <target> what their kind of armor is worth against a mage"
-- **Quotidian / texture** — complaint, wry observation, brag — use sparingly. ONLY pick a quotidian beat if no specific bio-driven angle fits AND the recent topic list has nothing in this register already. Still phrase as a directive ("gripe to <target> about the boots"), not a subject.
-
-### Anti-repetition rules
-
-- **Avoid recycling beat types**, above all within the same in-game day (the topics marked "today"). If the topics already covered include a complaint about the cold (Quotidian), pick a Personal or Speculation beat next, not another Quotidian one.
-- **Never invent a shared past.** A callback — a missed shot, an old argument, something one of them did — must come from "Recent Events", "What Else Is On Record", "Pair Relationships" or the bios above. The player was there for this party's history and knows what never happened. With nothing on record to call back to, pick a beat that needs no history: an opinion, a question, a trait from a bio, the place they are in.
-- **Mine the bios for specifics.** Each follower's bio has unique hooks (homeland, family, profession, tics, peeves, scars). The topic should USE one specific hook from one follower and contrast against the OTHER follower's hook. Generic topics anyone could have are forbidden if a bio-specific one is available.
-- **Forbid generic filler.** Do NOT pick "casual conversation", "small talk", "passing the time", or "the weather" unless every other category genuinely doesn't fit AND nothing weather-adjacent is in the recent topic list.
-
-### Output discipline
-
-- The topic must be a brief **directive** (6-14 words) phrased as the speaker's action toward the target. It is NOT dialogue, NOT a noun-phrase subject, NOT a question to be answered. The downstream prompt will literally see `"speak about <topic>"` — if your topic doesn't read naturally after `"speak about"` as something one would do TO a specific person, fix it.
-- The target's actual in-game name MUST appear in the topic (use the literal name of the target you picked, not the placeholder `<target>` from the seed examples above). This anchors the downstream speaker on whom they're addressing.
-- **"direction" (optional)**: ONE sentence of scene steering, ONLY when the topic alone cannot carry the moment — a callback to shared history (who did what, teasing or sore?), simmering friction (how sharp?), something one is hiding from the other. These two travel together, so a shared past that is on record is exactly where directions earn their keep. For simple beats leave it empty — the speaker improvises better from a bare seed.
-- If recent events show this pair JUST talked, prefer a different pair or silence.
+- Start with something both saw or heard, a current task or an unfinished exchange. Leave an ongoing player conversation alone. If a companion just asked the other a direct question and still needs an answer, let the listener answer that question before starting a new topic.
+- Use personality, mood and familiarity to shape the reaction. Private biography is not shared knowledge. Do not probe someone's trauma, ancestry, powers, faith or secrets just because they stand out in a profile. A serious subject needs a reason in the current conversation.
+- Keep it to one concrete point someone could express in a breath. Prefer a remark when no answer is needed. Ask a plain question only when the other person can genuinely help. Avoid riddles, metaphors, debates, invented incidents and questions that demand a life story.
+- Respect the rotation and topic history. If nothing fits, return silence. Never force a new angle on an exhausted subject.
+- Use exact names. The topic must include the target's name and describe one action in 6–14 words. Do not write dialogue. Leave direction empty unless a short factual cue is necessary.
 
 Respond with ONLY one of these JSON formats. No explanation. One line:
 {% raw %}{"banter":null}{% endraw %}

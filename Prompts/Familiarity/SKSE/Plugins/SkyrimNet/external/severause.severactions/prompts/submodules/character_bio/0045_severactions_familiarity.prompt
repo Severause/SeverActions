@@ -2,7 +2,7 @@
 {# What this NPC knows of the player: the impression sever_reputation_assess writes from their own memories (sever_reputation_blurb), #}
 {# plus what a stored text cannot know (player_familiarity, game state): a marriage, that they do not know the name yet, how long ago they #}
 {# last spoke. Nothing renders until one of those, or the intimate persona lines, has something to say. 0130 prints world knowledge. #}
-{% if not is_follower(actorUUID) and is_sever_follower(actorUUID) == "" and not is_player(actorUUID) and not exists("stealthHiddenPlayer") %}
+{% if not is_follower(actorUUID) and is_sever_follower(actorUUID) != "true" and not is_player(actorUUID) and not exists("stealthHiddenPlayer") %}
 {% set familiarity = player_familiarity(actorUUID) %}
 {# section is the npcFamiliarityEnabled switch. A DLL from before the key has no switch, so an absent key reads as on. #}
 {% set section_on = isObject(familiarity) %}
@@ -46,7 +46,7 @@
 {% set persona_trade = sever_intimate_trade(actorUUID) %}
 {% set has_persona = (persona_flag and persona_flag != "") or (persona_trade and persona_trade != "") %}
 
-{% if lover or has_blurb or time_desc != "" or has_persona or name_guard %}
+{% if lover or has_blurb or default(familiarity.unresolvedHarm, false) or time_desc != "" or has_persona or name_guard %}
 {% if knows_name %}## What You Know About {{ player.name }}{% else %}## What You Know About This Person{% endif %}
 {# The impression is the section: it is written from this NPC's own memories. Add no line here that says how much they #}
 {# have talked or how to treat the player: a general line in the bio outranks the NPC's memories in practice. The persona #}
@@ -55,6 +55,9 @@
 {% elif lover %}- You and {{ player.name }} are lovers.
 {% endif %}
 {% if has_blurb %}{{ rep_blurb }}
+{% endif %}
+{% if default(familiarity.unresolvedHarm, false) %}
+You have a serious unresolved grievance with this person. It still matters even when the details are absent from recent memories. Their reputation or title may make you cautious. It cannot establish trust.
 {% endif %}
 {% if name_guard %}- Unless your memories or background say otherwise, you do not know the name of this {{ player.race }}. Until you learn it, address them by what you can see: bearing, gear, role.
 {% endif %}

@@ -1,6 +1,13 @@
 customCategory: sa_tagalong
 name: StopFollowing
 description: "Use when the speaker, who has been tagging along behind {{ player.name }}, stops and goes back to their own business: {{ player.name }} sends them off, or they decide in this line to go their own way. Not for waiting at this spot while staying with {{ player.name }} (Companionship)."
+version: 2
+label: stop following
+summary: "Stop tagging along with the player and go back to the speaker's own business."
+category: follower
+risk: normal
+group: follower_state
+exclusive: true
 questEditorId: SeverActions
 scriptName: SeverActions_Follow
 executionFunctionName: StopFollowing
@@ -40,10 +47,10 @@ eligibilityRules:
     logicalOperator: "AND"
     required: true
   - conditions:
-      - decoratorName: "is_sever_follower"
+      - decoratorName: "sever_roster_status"
         arguments: ["currentActor"]
         comparisonOperator: "=="
-        expectedValue: ""
+        expectedValue: "outside"
     logicalOperator: "AND"
     required: true
   - conditions:

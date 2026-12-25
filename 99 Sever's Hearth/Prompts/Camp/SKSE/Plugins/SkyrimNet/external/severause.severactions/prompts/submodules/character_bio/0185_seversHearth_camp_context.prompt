@@ -2,7 +2,7 @@
 {# The player's camps, for their companions only: camp_base (the base; the first camp pitched becomes it) and current_camp (a
    field camp), both from SeversHearthNative, "" when that camp is not up. The "x and" half of each test catches null (the
    Hearth DLL not registering them); deploy this prompt with that DLL. #}
-{% if is_follower(actorUUID) or is_sever_follower(actorUUID) != "" %}
+{% if is_follower(actorUUID) or is_sever_follower(actorUUID) == "true" %}
 {% set base_ctx = camp_base(actorUUID) %}
 {% set camp_ctx = current_camp(actorUUID) %}
 {% set has_base = base_ctx and base_ctx != "" %}

@@ -1,6 +1,11 @@
 customCategory: arrest
 name: RejectPersuasion
 description: "Only for the guard confronting {{ player.name }} over a bounty after {{ player.name }} chose to talk their way out: the case does not convince them. The bounty stands and {{ player.name }} must face the arrest, with no second try at arguing. Give this verdict once the case has been made; while still listening, just talk. Convinced instead: AcceptPersuasion."
+version: 2
+label: reject their explanation
+summary: "The guard is not convinced by the player's case: the bounty stands and the arrest goes on."
+category: combat
+risk: medium
 questEditorId: SeverActions
 scriptName: SeverActions_ArrestPlayer
 executionFunctionName: RejectPersuasion_Internal

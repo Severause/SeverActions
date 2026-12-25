@@ -121,6 +121,25 @@ EndFunction
 
 ; ---- Banter and off-screen life ----
 
+Bool Function AvailableForNearbyBanter(Actor companion, Actor listener)
+    ; Independent travel includes the arrival wait. Leave its AI packages alone.
+    If !companion || !listener || companion == listener || companion.IsDead() || companion.IsInCombat() || listener.IsInCombat()
+        Return False
+    EndIf
+    If !companion.Is3DLoaded() || !listener.Is3DLoaded()
+        Return False
+    EndIf
+    ; Outdoors a few steps cross a cell border; the worldspace and the distance decide there.
+    If companion.GetParentCell() != listener.GetParentCell() && \
+       (companion.IsInInterior() || listener.IsInInterior() || companion.GetWorldSpace() != listener.GetWorldSpace())
+        Return False
+    EndIf
+    If companion.GetDistance(listener) > 1600.0 || companion.IsUnconscious() || companion.IsBleedingOut()
+        Return False
+    EndIf
+    Return !SeverActionsNativeExt2.Travel_IsTravelingByActor(companion)
+EndFunction
+
 Function CheckFollowerBanter(Actor[] followers)
     {From the 30 s tick, with the roster it already read. Gated only by the banter lane (the
      caller checks it) and its own game-time cooldown, never by assessments or off-screen life.}
@@ -137,14 +156,13 @@ Function CheckFollowerBanter(Actor[] followers)
     EndIf
 
     ; Up to 10 followers in the player's cell
-    Cell playerCell = player.GetParentCell()
     Actor[] eligible = new Actor[10]
     Int eligibleCount = 0
 
     Int i = 0
     While i < followers.Length && eligibleCount < 10
         Actor fol = followers[i]
-        If fol && !fol.IsDead() && !fol.IsInCombat() && fol.GetParentCell() == playerCell
+        If AvailableForNearbyBanter(fol, player)
             eligible[eligibleCount] = fol
             eligibleCount += 1
         EndIf
@@ -252,6 +270,12 @@ Function OnFollowerBanter(String response, Int success)
 
     If SpeakingWouldInterruptScene(speakerActor, targetActor)
         Debug.Trace("[SeverActions_CompanionLife] gamemaster_dialogue held - a party is mid-scene")
+        Return
+    EndIf
+    ; The player or either speaker may have moved while the director was thinking.
+    Actor listener = Game.GetPlayer()
+    If speakerActor == targetActor || !AvailableForNearbyBanter(speakerActor, listener) || !AvailableForNearbyBanter(targetActor, listener) || speakerActor.GetDistance(targetActor) > 1600.0
+        Debug.Trace("[SeverActions_CompanionLife] Skipped banter after party moved or became unavailable")
         Return
     EndIf
     SkyrimNetApi.RegisterEvent("gamemaster_dialogue", eventJson, speakerActor, targetActor)

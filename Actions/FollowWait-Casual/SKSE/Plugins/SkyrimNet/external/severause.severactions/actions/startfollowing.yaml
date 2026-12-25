@@ -1,6 +1,13 @@
 customCategory: sa_tagalong
 name: StartFollowing
-description: "Use when {{ player.name }} asks the speaker to come along now and the speaker agrees in this line to walk behind them for a while without joining as a companion (a friend coming to the inn, a local curious to see the ruin), or when the speaker, told to wait while tagging along, comes along again. Not for the speaker going ahead to a place (travel), leading the way for {{ player.name }}, and not for joining up for the long road (Companionship)."
+description: "Unpaid only. For a fee use AcceptAgreement. Use when {{ player.name }} asks the speaker to come along now and the speaker agrees in this line to walk behind them for a while without joining as a companion (a friend coming to the inn, a local curious to see the ruin), or when the speaker, told to wait while tagging along, comes along again. Not for the speaker going ahead to a place (travel), leading the way for {{ player.name }}, and not for joining up for the long road (Companionship)."
+version: 2
+label: follow along
+summary: "Walk with the player for a while without joining as a companion."
+category: follower
+risk: normal
+group: follower_state
+exclusive: true
 questEditorId: SeverActions
 scriptName: SeverActions_Follow
 executionFunctionName: TagAlong_Execute
@@ -70,10 +77,10 @@ eligibilityRules:
         arguments: ["currentActor"]
         comparisonOperator: "=="
         expectedValue: ""
-      - decoratorName: "is_sever_follower"
+      - decoratorName: "sever_roster_status"
         arguments: ["currentActor"]
         comparisonOperator: "=="
-        expectedValue: ""
+        expectedValue: "outside"
     logicalOperator: "OR"
     required: true
   - conditions:
