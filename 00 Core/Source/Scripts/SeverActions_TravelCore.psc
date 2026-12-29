@@ -442,15 +442,20 @@ Bool Function DoSetSpeed(Actor akNPC, Int aiSpeed)
     EndIf
     Bool applied = SeverActionsNativeExt2.Travel_SetSpeedByActor(akNPC, aiSpeed)
     If SeverActionsNativeExt2.Travel_GetPhaseByActor(akNPC) == 1
-        ; This script's walk always carries the override; another system's journey (a kidnap
-        ; leg, a courier) only when it holds no pool alias, and its own teardown strips it.
-        If _JourneyHandle(akNPC) > 0 || !SeverActionsNativeExt2.Travel_HasAliasByActor(akNPC)
+        ; Another system's journey (a courier) carries the override only when it holds no pool
+        ; alias, and its own teardown strips it.
+        If _WalksOnOverride(akNPC) || !SeverActionsNativeExt2.Travel_HasAliasByActor(akNPC)
             _SwapWalkOverride(akNPC, aiSpeed)
         EndIf
         StorageUtil.SetIntValue(akNPC, "SeverTravel_Speed", aiSpeed)
         applied = true
     EndIf
     Return applied
+EndFunction
+
+Bool Function _WalksOnOverride(Actor akNPC)
+    {This script's walk and a kidnap leg (SeverActions_Kidnap._BeginLeg) always carry the walk override.}
+    Return _JourneyHandle(akNPC) > 0 || StorageUtil.GetIntValue(akNPC, "SeverKidnap_Leg", 0) > 0
 EndFunction
 
 Function _SwapWalkOverride(Actor akNPC, Int aiSpeed)
@@ -463,10 +468,10 @@ Function _SwapWalkOverride(Actor akNPC, Int aiSpeed)
 EndFunction
 
 Event OnTravelSpeedChanged(String eventName, String strArg, Float numArg, Form sender)
-    {The web travel map re-banded a journey natively (numArg = the pace): this script's walk
-     swaps its override and records the pace the load re-applies.}
+    {The web travel map re-banded a journey natively (numArg = the pace): a walk on the override
+     swaps it and records the pace the load re-applies.}
     Actor npc = sender as Actor
-    If !npc || _JourneyHandle(npc) <= 0 || SeverActionsNativeExt2.Travel_GetPhaseByActor(npc) != 1
+    If !npc || !_WalksOnOverride(npc) || SeverActionsNativeExt2.Travel_GetPhaseByActor(npc) != 1
         Return
     EndIf
     _SwapWalkOverride(npc, numArg as Int)

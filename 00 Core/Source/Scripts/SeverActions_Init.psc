@@ -71,7 +71,7 @@ Scriptname SeverActions_Init extends ReferenceAlias
 ; would strip Devious Devices). 31: Familiarity calls Familiarity_SetBlurb
 ; and Familiarity_ImportBlurb, which an older DLL does not register (unbound, every reputation impression
 ; would be dropped), and CompanionMind calls Bond_NoteSources.
-Int Property KERNEL_ABI = 74 AutoReadOnly
+Int Property KERNEL_ABI = 75 AutoReadOnly
 
 Event OnInit()
     Debug.Trace("[SeverActions] OnInit - First time initialization")

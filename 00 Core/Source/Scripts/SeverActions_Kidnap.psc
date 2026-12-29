@@ -8,9 +8,13 @@ Scriptname SeverActions_Kidnap extends Quest
 
 ; ── Travel constants: SeverActions_Travel's runtime values (C11, DR18) ──
 Int Property SPEED_JOG = 1 AutoReadOnly
-{SeverActions_Travel.SPEED_JOG: the speed index of the kidnap legs.}
-Int Property TRAVEL_OPTIONS_LONGRANGE = 12 AutoReadOnly
-{SeverActions_Travel.TRAVEL_OPTIONS_LONGRANGE: the grab leg's orchestrator options.}
+{SeverActions_Travel.SPEED_JOG: the pace of the grab leg.}
+Int Property SPEED_WALK = 0 AutoReadOnly
+{The pace of the march.}
+Int Property LEG_OPTIONS = 8 AutoReadOnly
+{The orchestrator options of a kidnap leg: no navmesh pre-flight (the target can be a hold away).}
+Int Property LEG_OPTIONS_QUIET = 40 AutoReadOnly
+{The same without a map marker, for the captive's side of the march.}
 Int Property TRAVEL_PACKAGE_PRIORITY = 85 AutoReadOnly
 {SeverActions_Travel.TravelPackagePriority's VMAD fill: the grab leg's override priority.}
 Int Property TRAVEL_TARGET_KEYWORD_FORMID = 0x00076F5F AutoReadOnly
@@ -200,7 +204,130 @@ Function _CancelTravel(Actor akActor)
     If akActor == None
         Return
     EndIf
+    StorageUtil.UnsetIntValue(akActor, "SeverKidnap_Leg")
     SeverActions_TravelCore.CancelJourney(akActor, false)
+EndFunction
+
+Bool Function _BothLoaded(Actor akActor, ObjectReference akGoal)
+    {Whether akGoal is close enough for a plain travel package. One aimed at a goal far off leaves the
+     actor standing where they are: only the orchestrator knows roads and doors, and helps when stuck.}
+    ; By the goal's cell: a marker has no 3D.
+    Cell goalCell = akGoal.GetParentCell()
+    Return akActor.Is3DLoaded() && goalCell && goalCell.IsAttached()
+EndFunction
+
+Function _TakeOverOldLegs(Actor[] akVictims)
+    {Once per save: a walk an older build began has no handle here, so nothing could end it. It is
+     cancelled and begun again as this build's leg.}
+    If !SeverActionsNativeExt2.Migration_TryClaim("KidnapLegsByRoad", 1)
+        Return
+    EndIf
+    Int i = 0
+    While i < akVictims.Length
+        Actor v = akVictims[i]
+        Int phase = 0
+        If v
+            phase = SeverActionsNativeExt.Native_Kidnap_GetPhase(v)
+        EndIf
+        If (phase == 1 || phase == 2) && !SeverActionsNativeExt.Native_Kidnap_GetAliasMode(v)
+            Actor kidnapper = SeverActionsNativeExt.Native_Kidnap_GetKidnapper(v)
+            If kidnapper && !kidnapper.IsDead() && SeverActionsNativeExt2.Travel_GetPhaseByActor(kidnapper) != 0 \
+                && StorageUtil.GetIntValue(kidnapper, "SeverKidnap_Leg", 0) == 0
+                ObjectReference goal = v
+                If phase == 2
+                    goal = SeverActionsNativeExt.Native_Kidnap_GetDestAnchor(v)
+                    _CancelTravel(v)
+                EndIf
+                _CancelTravel(kidnapper)
+                _EndKidnapTravel(kidnapper)
+                SeverActionsNative.Native_SetTravelState(kidnapper, "traveling", SeverActionsNativeExt.Native_Kidnap_GetDestLabel(v))
+                SeverActionsNativeExt.Native_Kidnap_SetLegDeadline(v, 0.0)
+                ; Refused, or no goal left: the tick's _KeepLeg asks again, or binds them there.
+                Bool started = goal && _BeginLeg(kidnapper, v, goal, phase == 2)
+                Debug.Trace("[SeverActions_Kidnap] Kidnap: older build's walk of " + kidnapper.GetDisplayName() + " taken over (phase " + phase + ", started=" + started + ")")
+            EndIf
+        EndIf
+        i += 1
+    EndWhile
+    SeverActionsNativeExt2.Migration_MarkDone("KidnapLegsByRoad", 1)
+EndFunction
+
+Bool Function _BeginLeg(Actor akKidnapper, Actor akVictim, ObjectReference akGoal, Bool abMarch)
+    {Send the kidnapper to akGoal on the travel orchestrator (abMarch: with the captive), with no time limit of its own
+     (_KidnapLegWatchdog has the leg's). False when it refused. The handle is recorded, and
+     HandleKidnapTravelComplete answers only its events.}
+    Keyword travelKW = Game.GetFormFromFile(TRAVEL_TARGET_KEYWORD_FORMID, "SeverActions.esp") as Keyword
+    ; Each tag spelled out in its own call: check 18 (c) reads them to know who answers.
+    Int aiSpeed = SPEED_JOG
+    Int legHandle = 0
+    If abMarch
+        aiSpeed = SPEED_WALK
+        legHandle = SeverActionsNativeExt.Travel_Begin(akKidnapper, akGoal, travelKW, 250.0, "kidnap_transport", LEG_OPTIONS, 0, aiSpeed)
+    Else
+        legHandle = SeverActionsNativeExt.Travel_Begin(akKidnapper, akGoal, travelKW, 250.0, "kidnap_grab", LEG_OPTIONS, 0, aiSpeed)
+    EndIf
+    If legHandle <= 0
+        Return False
+    EndIf
+    StorageUtil.SetIntValue(akKidnapper, "SeverKidnap_Leg", legHandle)
+    ; Walking the whole map in the player's company takes over a day. A leg taken up again
+    ; (_KeepLeg) keeps the deadline it had.
+    If SeverActionsNativeExt.Native_Kidnap_GetLegDeadline(akVictim) <= 0.0
+        SeverActionsNativeExt.Native_Kidnap_SetLegDeadline(akVictim, Utility.GetCurrentGameTime() + 3.0)
+    EndIf
+    ; The same walk as an override, as TravelCore does: a speaker cannot turn them around, and it
+    ; drives the leg alone when the traveler pool is full.
+    Package legPkg = SeverActionsNativeExt.Travel_GetSpeedPackage(aiSpeed)
+    If legPkg
+        ActorUtil.AddPackageOverride(akKidnapper, legPkg, TRAVEL_PACKAGE_PRIORITY, 1)
+    EndIf
+    akKidnapper.EvaluatePackage()
+    Return True
+EndFunction
+
+Function _KeepLeg(Actor akKidnapper, Actor akVictim, ObjectReference akGoal, Bool abMarch, Bool abTimeJumped)
+    {The tick's care for a leg in flight, by road or on the dispatch aliases. A journey that ended
+     short of the goal (a fight at the door, a refusal) is taken up again; two ticks first, so an
+     arrival still on its way as an event is not walked twice.}
+    ; The dispatch aliases for a goal far off (a save from an older build) leave them standing.
+    If SeverActionsNativeExt.Native_Kidnap_GetAliasMode(akVictim) && akKidnapper.Is3DLoaded() && !_BothLoaded(akKidnapper, akGoal)
+        Debug.Trace("[SeverActions_Kidnap] Kidnap: goal out of reach of the dispatch package - going by road (march=" + abMarch + ")")
+        _EndDispatchAliases(akKidnapper, akVictim)
+        If _BeginLeg(akKidnapper, akVictim, akGoal, abMarch)
+            Return
+        EndIf
+    EndIf
+    If !SeverActionsNativeExt.Native_Kidnap_GetAliasMode(akVictim) && SeverActionsNativeExt2.Travel_GetPhaseByActor(akKidnapper) == 0
+        Int gone = SeverActionsNativeExt.Native_Kidnap_BumpNoTravelStrikes(akVictim, false)
+        If gone >= 2
+            If _BeginLeg(akKidnapper, akVictim, akGoal, abMarch)
+                SeverActionsNativeExt.Native_Kidnap_BumpNoTravelStrikes(akVictim, true)
+                Debug.Trace("[SeverActions_Kidnap] Kidnap: leg taken up again (march=" + abMarch + ") - " + akKidnapper.GetDisplayName())
+            ElseIf gone >= 4 && akKidnapper.Is3DLoaded()
+                SeverActionsNativeExt.Native_Kidnap_BumpNoTravelStrikes(akVictim, true)
+                Debug.Trace("[SeverActions_Kidnap] Kidnap: no way there - giving up")
+                _AbortKidnap(akKidnapper)
+                Return
+            EndIf
+        EndIf
+    Else
+        SeverActionsNativeExt.Native_Kidnap_BumpNoTravelStrikes(akVictim, true)
+    EndIf
+    _KidnapLegWatchdog(akKidnapper, akVictim, akGoal, abTimeJumped)
+EndFunction
+
+Function _BindOnTheSpot(Actor akVictim, Actor akKidnapper)
+    {The march is called off: the captive is bound where they stand and the kidnapper is free. Once,
+     though the order and the journey it cancelled both ask for it.}
+    If SeverActionsNativeExt.Native_Kidnap_TryAdvancePhase(akVictim, 2, 3)
+        ; With no destination anchor _BindCaptive places the marker where they stand;
+        ; abGuard=false skips guard duty.
+        Debug.Trace("[SeverActions_Kidnap] Kidnap: march called off - binding on the spot")
+        ; Or the tick's heal of a hold from an older build binds them a second time meanwhile.
+        SeverActionsNativeExt.Native_Kidnap_SetMarkerSchema(akVictim, 2)
+        SeverActionsNativeExt.Native_Kidnap_SetDestAnchor(akVictim, None)
+        _BindCaptive(akVictim, akKidnapper, false)
+    EndIf
 EndFunction
 
 Function _AppendGossip(String locationName, String gossipText)
@@ -326,7 +453,7 @@ Event OnTravelComplete(String eventName, String strArg, Float numArg, Form sende
     EndIf
     Actor kidnapNpc = sender as Actor
     If kidnapNpc
-        HandleKidnapTravelComplete(kidnapNpc, tag, StringUtil.Substring(strArg, pipePos + 1, 0))
+        HandleKidnapTravelComplete(kidnapNpc, tag, StringUtil.Substring(strArg, pipePos + 1, 0), numArg as Int)
     EndIf
 EndEvent
 
@@ -458,6 +585,7 @@ Function KidnapMaintenance()
     Actor[] activeVictims = SeverActionsNativeExt.Native_Kidnap_ListVictims()
     If activeVictims && activeVictims.Length > 0
         RegisterForModEvent("SeverActions_FollowerCalledByPlayer", "OnKidnapGuardRecall")
+        _TakeOverOldLegs(activeVictims)
         ; A restrain walk-up cannot survive a save: its ArrivalMonitor registration is not
         ; cosaved, so restrain_arrived would never fire. Nothing has happened to the target
         ; yet, so abort quietly.
@@ -530,6 +658,22 @@ Int Function FindFreeCaptiveAlias()
     Return -1
 EndFunction
 
+Function _SeatCaptiveAlias(Actor akVictim)
+    {The kneel hold's alias seat, freed by _FreeCaptiveAlias; without one the override holds alone.}
+    _FreeCaptiveAlias(akVictim)
+    Int captiveAliasIdx = FindFreeCaptiveAlias()
+    If captiveAliasIdx >= 0
+        ReferenceAlias cal = GetCaptiveAlias(captiveAliasIdx)
+        If cal
+            cal.ForceRefTo(akVictim)
+            SeverActionsNativeExt.Native_Kidnap_SetAliasIndex(akVictim, captiveAliasIdx)
+            DebugMsg("CaptiveAlias: seated " + akVictim.GetDisplayName() + " in alias " + captiveAliasIdx)
+        EndIf
+    ElseIf GetCaptiveQuest()
+        DebugMsg("CaptiveAlias: pool exhausted (" + CAPTIVE_ALIAS_POOL_SIZE + " slots): " + akVictim.GetDisplayName() + " stays on the override hold")
+    EndIf
+EndFunction
+
 Function _FreeCaptiveAlias(Actor akVictim)
     {Empty the victim's captive alias (index-verified, no pool scan) and drop the cosaved
      index. Idempotent. No EvaluatePackage: the caller's teardown batches it.}
@@ -559,8 +703,8 @@ Function SweepCaptiveAliasesOnLoad()
     If !q
         Return
     EndIf
-    ; Pass 1 (pool side): empty a slot holding a deleted/disabled actor or one with no live
-    ; held entry.
+    ; Pass 1 (pool side): empty a slot holding a deleted/disabled actor or one not held kneeling
+    ; (no live held entry, on a lead, or untied).
     Int[] filled = SeverActionsNativeExt2.Pool_FilledIndices(q)
     Int k = 0
     While k < filled.Length
@@ -572,9 +716,13 @@ Function SweepCaptiveAliasesOnLoad()
                 If a.IsDeleted() || a.IsDisabled()
                     al.Clear()
                     Debug.Trace("[SeverActions_Kidnap] CaptiveAlias: load sweep emptied alias " + i + " (deleted/disabled holder)")
-                ElseIf SeverActionsNativeExt.Native_Kidnap_GetPhase(a) != 3
+                ElseIf SeverActionsNativeExt.Native_Kidnap_GetPhase(a) != 3 \
+                    || SeverActionsNativeExt.Native_Kidnap_GetFlag(a, KIDNAP_FLAG_LEASHED) \
+                    || SeverActionsNativeExt.Native_Kidnap_GetFlag(a, KIDNAP_FLAG_UNBOUND)
+                    ; Pass 2 drops the recorded index.
                     al.Clear()
-                    Debug.Trace("[SeverActions_Kidnap] CaptiveAlias: load sweep emptied alias " + i + " (no live held entry)")
+                    a.EvaluatePackage()   ; the sit package runs on until something picks again
+                    Debug.Trace("[SeverActions_Kidnap] CaptiveAlias: load sweep emptied alias " + i + " (not held kneeling)")
                 Else
                     Int noted = SeverActionsNativeExt.Native_Kidnap_GetAliasIndex(a)
                     If noted != i
@@ -824,7 +972,30 @@ Function KidnapTick(Bool abFromLoad = false)
                     ; The kneel (furniture) hold: not seated -> re-evaluate so the
                     ; package re-seats them (post-load hiccups).
                     If v.GetSitState() == 0
+                        ; A save from before Kidnap_KeepMarker can hold the guard kneeling on it
+                        ; instead. The guard package comes off around the getting up, or the running
+                        ; sandbox keeps its seat.
+                        Actor sitter = SeverActionsNativeExt.Native_Kidnap_GetKidnapper(v)
+                        ObjectReference kneelM = SeverActionsNativeExt.Native_Kidnap_GetMarker(v)
+                        If sitter && kneelM && sitter.Is3DLoaded() && sitter.GetFurnitureReference() == kneelM
+                            Debug.Trace("[SeverActions_Kidnap] Kidnap: " + sitter.GetDisplayName() + " had the captive's place - getting up")
+                            Package sitterPkg = Game.GetFormFromFile(KIDNAP_GUARD_PKG_FORMID, "SeverActions.esp") as Package
+                            Bool sitterGuards = sitterPkg && _GuardsHold(sitter, kneelM)
+                            If sitterGuards
+                                SeverActions_ModuleBase.RemoveSandboxOverride(sitter, sitterPkg)
+                            EndIf
+                            Debug.SendAnimationEvent(sitter, "IdleForceDefaultState")
+                            sitter.EvaluatePackage()
+                            Utility.Wait(1.5)
+                            ; Unless they were called away meanwhile.
+                            If sitterGuards && _GuardsHold(sitter, kneelM)
+                                SeverActions_ModuleBase.AddSandboxOverride(sitter, sitterPkg, 110, 1)
+                                sitter.EvaluatePackage()
+                            EndIf
+                        EndIf
                         v.EvaluatePackage()
+                    ElseIf v.GetSitState() == 3 && !abFromLoad  ; the pose follows a load by a moment
+                        _HealKneel(v)
                     EndIf
                 EndIf
             ElseIf SeverActionsNativeExt.Native_Kidnap_GetFlag(v, KIDNAP_FLAG_RESTRAINT)
@@ -1065,7 +1236,7 @@ Function KidnapTick(Bool abFromLoad = false)
                         Debug.Trace("[SeverActions_Kidnap] Kidnap: kidnapper reached the victim - grab resolves")
                         _OnKidnapGrabResolved(kdnp)
                     Else
-                        _KidnapLegWatchdog(kdnp, v, v, kidnapTimeJumped)
+                        _KeepLeg(kdnp, v, v, false, kidnapTimeJumped)
                     EndIf
                 Else
                     ; Kidnapper dead or unresolvable mid-approach: nothing else cleans
@@ -1106,27 +1277,8 @@ Function KidnapTick(Bool abFromLoad = false)
                     If atDest
                         Debug.Trace("[SeverActions_Kidnap] Kidnap: kidnapper reached the destination - binding")
                         _OnKidnapTransportResolved(kdnp2, "arrived")
-                    ElseIf SeverActionsNativeExt.Native_Kidnap_GetAliasMode(v)
-                        _KidnapLegWatchdog(kdnp2, v, destRef, kidnapTimeJumped)
                     Else
-                        ; Journey-fallback transport (two TravelCore journeys): poll the
-                        ; travel state; "waiting" is the core's arrival. The log text keeps
-                        ; its slot-era wording because the kit rows quote it.
-                        String travelSt = SeverActionsNativeExt2.Native_GetTravelState(kdnp2)
-                        If travelSt == "waiting" || travelSt == "complete"
-                            Debug.Trace("[SeverActions_Kidnap] Kidnap: slot travel state '" + travelSt + "' - binding")
-                            _OnKidnapTransportResolved(kdnp2, "arrived")
-                        ElseIf travelSt == "timeout"
-                            _OnKidnapTransportResolved(kdnp2, "timedout")
-                        ElseIf travelSt == ""
-                            If SeverActionsNativeExt.Native_Kidnap_BumpNoTravelStrikes(v, false) >= 2
-                                SeverActionsNativeExt.Native_Kidnap_BumpNoTravelStrikes(v, true)
-                                Debug.Trace("[SeverActions_Kidnap] Kidnap: slot travel state lost - aborting kidnap")
-                                _AbortKidnap(kdnp2)
-                            EndIf
-                        Else
-                            SeverActionsNativeExt.Native_Kidnap_BumpNoTravelStrikes(v, true)
-                        EndIf
+                        _KeepLeg(kdnp2, v, destRef, true, kidnapTimeJumped)
                     EndIf
                 EndIf
             Else
@@ -1183,9 +1335,16 @@ Function KidnapNPC(Actor akKidnapper, String targetName, String destination)
         Return
     EndIf
 
-    ; The travel resolver (the names TravelToPlace accepts).
-    ObjectReference destMarker = _ResolvePlace(akKidnapper, destination)
-    If !destMarker
+    ; The travel resolver (the names TravelToPlace accepts). No place named: back to where the
+    ; player gives the order (a pin, once the captive is claimed below).
+    Bool bringHere = _MeansHere(destination)
+    ObjectReference destMarker = None
+    If bringHere
+        destination = _PlaceLabel(Game.GetPlayer())
+    Else
+        destMarker = _ResolvePlace(akKidnapper, destination)
+    EndIf
+    If !bringHere && !destMarker
         SkyrimNetApi.RegisterEvent("kidnap_failed", \
             akKidnapper.GetDisplayName() + " does not know how to reach " + destination + ".", \
             akKidnapper, None)
@@ -1193,7 +1352,7 @@ Function KidnapNPC(Actor akKidnapper, String targetName, String destination)
     EndIf
     ; Door destination: unlock the DOOR first (before the swap), then use its interior
     ; marker, so pathing isn't blocked.
-    If destMarker.GetBaseObject().GetType() == 29
+    If destMarker && destMarker.GetBaseObject().GetType() == 29
         If destMarker.IsLocked()
             destMarker.Lock(false)
         EndIf
@@ -1223,7 +1382,19 @@ Function KidnapNPC(Actor akKidnapper, String targetName, String destination)
     StorageUtil.UnsetFloatValue(victim, "SA_KidnapSteelSpentGT")
     StorageUtil.UnsetIntValue(victim, "SA_KidnapSteelFailed")
     StorageUtil.UnsetFloatValue(victim, "SA_KidnapSearchSentGT")
+    If bringHere
+        destMarker = _DropMovePin(victim)
+        If !destMarker
+            SeverActionsNativeExt.Native_Kidnap_Clear(victim)
+            Return
+        EndIf
+    EndIf
     SeverActionsNativeExt.Native_Kidnap_SetDestAnchor(victim, destMarker)
+    If SeverActionsNativeExt.Native_Kidnap_GetPhase(victim) != 1
+        ; Beside each other, the tick can have made the grab already, and bound them there.
+        _DeleteMovePin(victim)
+        Return
+    EndIf
     Debug.Trace("[SeverActions_Kidnap] Kidnap: leg 1 begins - " + akKidnapper.GetDisplayName() + " -> " + victim.GetDisplayName() + " (dest '" + destination + "')")
 
     _LaunchGrabLeg(akKidnapper, victim, destination)
@@ -1238,15 +1409,30 @@ Function KidnapNPC(Actor akKidnapper, String targetName, String destination)
 EndFunction
 
 Function _LaunchGrabLeg(Actor akKidnapper, Actor victim, String destination)
-    {Leg 1, shared by KidnapNPC and MoveCaptive. Borrows the arrest dispatch aliases (both
-     actors stay high-process unloaded) and gives the kidnapper the alias-targeting Jog, so he
-     pursues the victim wherever she goes; the transport leg re-points the target alias at the
-     destination. Handed back at bind, abort or release. Falls back to a raw orchestrator leg
-     while a real arrest holds the aliases.}
+    {Leg 1, shared by KidnapNPC and MoveCaptive. A victim far off is reached by road (_BeginLeg).
+     Nearby, the arrest dispatch aliases are borrowed (both actors stay high-process unloaded) and
+     the kidnapper gets the alias-targeting Jog, so he pursues the victim wherever she goes; handed
+     back at bind, abort or release. By road as well while a real arrest holds the aliases.}
+    ; One journey at a time: whatever trip they were on ends here, with the follower it took given back.
+    SeverActions_TravelCore.CancelJourney(akKidnapper, true)
+    ; travelState gates the follower teleport/catch-up systems.
+    SeverActionsNative.Native_SetTravelState(akKidnapper, "traveling", destination)
+    SeverActionsNativeExt.Native_Kidnap_SetAliasMode(victim, false)
+    SeverActionsNativeExt.Native_Kidnap_SetLegDeadline(victim, 0.0)
+    SeverActionsNativeExt.Native_Kidnap_BumpNoTravelStrikes(victim, true)
+    ; Told to wait, or watching a captive: the wait's package outranks a journey's.
+    If SeverActionsNativeExt.Native_GetSandboxing(akKidnapper)
+        SeverActions_ModuleBase.CallBool("followers", "stopSandbox", akKidnapper)
+    EndIf
+    Bool nearVictim = _BothLoaded(akKidnapper, victim)
+    Bool started = false
+    If !nearVictim
+        started = _BeginLeg(akKidnapper, victim, victim, false)
+    EndIf
     SeverActions_Arrest arrestK = _Arrest()
     ; (The walk cuffs equip at SEIZURE in _OnKidnapGrabResolved, never at launch.)
     Bool aliasMode = false
-    If arrestK && arrestK.DispatchGuardAlias && arrestK.DispatchTargetAlias \
+    If !started && arrestK && arrestK.DispatchGuardAlias && arrestK.DispatchTargetAlias \
         && arrestK.SeverActions_DispatchJog \
         && arrestK.DispatchGuardAlias.GetReference() == None \
         && arrestK.DispatchTargetAlias.GetReference() == None
@@ -1254,7 +1440,6 @@ Function _LaunchGrabLeg(Actor akKidnapper, Actor victim, String destination)
         arrestK.DispatchTargetAlias.ForceRefTo(victim)
         ActorUtil.AddPackageOverride(akKidnapper, arrestK.SeverActions_DispatchJog, arrestK.PackagePriority, 1)
         akKidnapper.EvaluatePackage()
-        SeverActionsNative.Native_SetTravelState(akKidnapper, "traveling", destination)
         SeverActionsNativeExt.Native_Kidnap_SetAliasMode(victim, true)
         ; Game-time leg deadline (the wait menu advances it): 12 game hours, then
         ; KidnapTick force-resolves off-screen.
@@ -1267,24 +1452,11 @@ Function _LaunchGrabLeg(Actor akKidnapper, Actor victim, String destination)
         EndIf
         aliasMode = true
     EndIf
-    Debug.Trace("[SeverActions_Kidnap] Kidnap: grab leg aliasMode=" + aliasMode)
-
-    If !aliasMode
-        ; Fallback while a real arrest holds the aliases: raw orchestrator leg + KidnapTick's
-        ; off-screen fast-forward.
-        SeverActionsNativeExt.Native_Kidnap_SetAliasMode(victim, false)
-        Package kidnapTravelPkg = SeverActionsNativeExt.Travel_GetSpeedPackage(SPEED_JOG)
-        ; travelState gates the follower teleport/catch-up systems.
-        SeverActionsNative.Native_SetTravelState(akKidnapper, "traveling", destination)
-        Int kHandle = SeverActionsNativeExt.Travel_Begin(akKidnapper, victim, Game.GetFormFromFile(TRAVEL_TARGET_KEYWORD_FORMID, "SeverActions.esp") as Keyword, \
-            250.0, "kidnap_grab", TRAVEL_OPTIONS_LONGRANGE, 180, SPEED_JOG)
-        ; The Traveler_NN pool alias (priority 106) drives the walk; the override is only
-        ; the fallback for an exhausted pool or a failed Begin.
-        If kidnapTravelPkg && (kHandle <= 0 || !SeverActionsNativeExt2.Travel_HasAlias(kHandle))
-            ActorUtil.AddPackageOverride(akKidnapper, kidnapTravelPkg, TRAVEL_PACKAGE_PRIORITY, 1)
-            akKidnapper.EvaluatePackage()
-        EndIf
+    ; Refused as well: _KeepLeg asks again, brings them in unseen, or has them give up in view.
+    If !started && !aliasMode && nearVictim
+        started = _BeginLeg(akKidnapper, victim, victim, false)
     EndIf
+    Debug.Trace("[SeverActions_Kidnap] Kidnap: grab leg aliasMode=" + aliasMode + " byRoad=" + started)
 EndFunction
 
 Function NarrateRestrainedInPlace(Actor akVictim, Actor akCaptor)
@@ -1821,32 +1993,16 @@ Function MoveCaptiveHere(Actor akEscort, String captiveName)
         Return
     EndIf
 
-    ; The pin is the destination: resolve it before any state changes. abForcePersist TRUE
-    ; is load-bearing, as for the hold marker: a default PlaceAtMe ref unloads with its cell
-    ; and the captive's low-process AI dereferences the gone anchor (BGSProcedureSit CTD).
-    Form pinBase = Game.GetFormFromFile(0x00000034, "Skyrim.esm")   ; XMarkerHeading
-    If !pinBase
-        Return
-    EndIf
-    ; Sweep a pin left by an aborted move-here: force-persistent refs never unload.
-    ObjectReference oldPin = StorageUtil.GetFormValue(victim, "SeverKidnap_MovePin") as ObjectReference
-    If oldPin
-        oldPin.Disable()
-        oldPin.Delete()
-        StorageUtil.UnsetFormValue(victim, "SeverKidnap_MovePin")
-    EndIf
-    ObjectReference pin = Game.GetPlayer().PlaceAtMe(pinBase, 1, true, false)
+    ; The pin is the destination: resolve it before any state changes.
+    ObjectReference pin = _DropMovePin(victim)
     If !pin
         Return
     EndIf
-    StorageUtil.SetFormValue(victim, "SeverKidnap_MovePin", pin)
 
     String hereLabel = _PlaceLabel(Game.GetPlayer())
     ; ATOMIC re-key, as in MoveCaptive.
     If !SeverActionsNativeExt.Native_Kidnap_RekeyIfHeld(victim, escort, hereLabel)
-        pin.Disable()
-        pin.Delete()
-        StorageUtil.UnsetFormValue(victim, "SeverKidnap_MovePin")
+        _DeleteMovePin(victim)
         Debug.Notification(SeverActionsNativeExt2.Native_L10nFmt("followermanager.cannotMoveRightNow", ("" + escort.GetDisplayName()), ("" + victim.GetDisplayName())))
         Return
     EndIf
@@ -2156,34 +2312,58 @@ Function _TearDownHold(Actor akVictim)
     akVictim.EvaluatePackage()
 EndFunction
 
-Function HandleKidnapTravelComplete(Actor npc, String tag, String status)
+Function HandleKidnapTravelComplete(Actor npc, String tag, String status, Int aiHandle)
     {Called by this script's canonical OnTravelComplete for the kidnap_* tags (M-E), which
      splits strArg's "<tag>|<status>"; status is "arrived", "cancelled" or another terminal word.}
     If !npc
         Return
     EndIf
 
-    ; A "cancelled" completion only counts while its leg is still the current phase: in
-    ; journey-fallback mode leg 2's BeginJourney cancels the still-live leg-1 handle, and that
-    ; async kidnap_grab|cancelled must not unwind the grab that just succeeded.
+    ; Only the leg they are on: one this script ended itself (_CancelTravel) still reports
+    ; "cancelled" a moment later, and must not unwind what came after it.
+    If (tag != "kidnap_grab" && tag != "kidnap_transport") || StorageUtil.GetIntValue(npc, "SeverKidnap_Leg", 0) != aiHandle
+        Return
+    EndIf
+    StorageUtil.UnsetIntValue(npc, "SeverKidnap_Leg")
+    Debug.Trace("[SeverActions_Kidnap] Kidnap: " + tag + " " + status + " - " + npc.GetDisplayName())
     Actor tcVictim = SeverActionsNativeExt.Native_Kidnap_FindVictimOf(npc)
-    If tag == "kidnap_grab"
-        If status == "cancelled"
-            If tcVictim && SeverActionsNativeExt.Native_Kidnap_GetPhase(tcVictim) == 1
-                _AbortKidnap(npc)
-            EndIf
+    Bool isGrab = tag == "kidnap_grab"
+    If !tcVictim || (isGrab && SeverActionsNativeExt.Native_Kidnap_GetPhase(tcVictim) != 1) \
+        || (!isGrab && SeverActionsNativeExt.Native_Kidnap_GetPhase(tcVictim) != 2)
+        Return
+    EndIf
+    If npc.IsDead()
+        _AbortKidnapForVictim(tcVictim, npc)
+        Return
+    EndIf
+    If status == "cancelled"
+        If isGrab
+            _AbortKidnap(npc)
         Else
-            ; Any other terminal status: the grab resolves off-screen regardless.
-            _OnKidnapGrabResolved(npc)
+            _BindOnTheSpot(tcVictim, npc)
         EndIf
-    ElseIf tag == "kidnap_transport"
-        If status == "cancelled"
-            If tcVictim && SeverActionsNativeExt.Native_Kidnap_GetPhase(tcVictim) == 2
-                _AbortKidnap(npc)
-            EndIf
-        Else
-            _OnKidnapTransportResolved(npc, status)
+        Return
+    EndIf
+    If status != "arrived"
+        ; "aborted" on a living kidnapper is an arrival the orchestrator could not confirm (the
+        ; watchdog's own move reads as one): finish it there. Where the player would see the jump,
+        ; _KeepLeg sends them on again.
+        ObjectReference tcGoal = tcVictim
+        If !isGrab
+            tcGoal = SeverActionsNativeExt.Native_Kidnap_GetDestAnchor(tcVictim)
         EndIf
+        Bool tcThere = tcGoal && _InSameSpace(npc, tcGoal) && npc.GetDistance(tcGoal) <= 1000.0
+        If !tcThere && (!tcGoal || npc.Is3DLoaded())
+            Return
+        EndIf
+        If !tcThere
+            npc.MoveTo(tcGoal)
+        EndIf
+    EndIf
+    If isGrab
+        _OnKidnapGrabResolved(npc)
+    Else
+        _OnKidnapTransportResolved(npc, "arrived")
     EndIf
 EndFunction
 
@@ -2312,41 +2492,74 @@ Event OnKidnapGuardRecall(string eventName, string strArg, float numArg, Form se
         Debug.Trace("[SeverActions_Kidnap] Kidnap: guard " + a.GetDisplayName() + " recalled from duty - captive stays bound")
         _EndGuardDuty(a)
     ElseIf jobPhase == 2
-        ; With no destination anchor _BindCaptive places the marker where they stand;
-        ; abGuard=false skips guard duty.
-        Debug.Trace("[SeverActions_Kidnap] Kidnap: kidnapper recalled mid-march - binding on the spot")
-        SeverActionsNativeExt.Native_Kidnap_SetDestAnchor(jobVictim, None)
-        _BindCaptive(jobVictim, a, false)
+        _BindOnTheSpot(jobVictim, a)
     ElseIf jobPhase == 1
         Debug.Trace("[SeverActions_Kidnap] Kidnap: kidnapper recalled pre-grab - aborting")
         _AbortKidnap(a)
     EndIf
 EndEvent
 
+Function _ClearTravelLink(Actor akActor)
+    {A leg that ran to its end leaves its travel LinkedRef to the script that began it.}
+    Keyword travelKW = Game.GetFormFromFile(TRAVEL_TARGET_KEYWORD_FORMID, "SeverActions.esp") as Keyword
+    If travelKW
+        SeverActionsNative.LinkedRef_Clear(akActor, travelKW)
+    EndIf
+EndFunction
+
 Function _EndKidnapTravel(Actor akKidnapper)
-    {Remove the kidnap travel override and the fallback leg's travel LinkedRef.
-     Safe no-op when nothing is applied.}
-    Package kidnapTravelPkg = SeverActionsNativeExt.Travel_GetSpeedPackage(SPEED_JOG)
-    If kidnapTravelPkg
-        ActorUtil.RemovePackageOverride(akKidnapper, kidnapTravelPkg)
+    {End the kidnapper's leg by road and remove what it left: the override (at whatever pace the
+     travel map gave it) and the travel LinkedRef. Safe no-op when nothing is applied.}
+    If StorageUtil.GetIntValue(akKidnapper, "SeverKidnap_Leg", 0) > 0
+        _CancelTravel(akKidnapper)
     EndIf
-    ; Only once the orchestrator has let go of the leg. A caller that leaves a live leg
-    ; behind cancels it (_CancelTravel), and TravelCore's teardown clears the link.
-    If SeverActionsNativeExt2.Travel_GetPhaseByActor(akKidnapper) == 0
-        Keyword travelKW = Game.GetFormFromFile(TRAVEL_TARGET_KEYWORD_FORMID, "SeverActions.esp") as Keyword
-        If travelKW
-            SeverActionsNative.LinkedRef_Clear(akKidnapper, travelKW)
+    ; Not while they are on a journey of their own.
+    If SeverActionsNativeExt2.Travel_GetPhaseByActor(akKidnapper) != 0
+        Return
+    EndIf
+    Int pace = 0
+    While pace <= 2
+        Package legPkg = SeverActionsNativeExt.Travel_GetSpeedPackage(pace)
+        If legPkg
+            ActorUtil.RemovePackageOverride(akKidnapper, legPkg)
         EndIf
-    EndIf
+        pace += 1
+    EndWhile
+    _ClearTravelLink(akKidnapper)
     ; Clear the traveling mark so the follower teleport/catch-up systems
     ; resume normal handling of this actor.
     SeverActionsNative.Native_SetTravelState(akKidnapper, "", "")
     akKidnapper.EvaluatePackage()
 EndFunction
 
+Bool Function _SeizureCalledOff(Actor akVictim, Float afOrigAggression, Float afOrigConfidence)
+    {Whether akVictim was freed, bound on the spot or taken by another while _OnKidnapGrabResolved
+     was still dressing the seizure, and if so takes off what it put on after that.}
+    Int phaseNow = SeverActionsNativeExt.Native_Kidnap_GetPhase(akVictim)
+    If phaseNow == 2
+        Return False
+    EndIf
+    If phaseNow != 1
+        SeverActions_Arrest arrestS = _Arrest()
+        If arrestS && arrestS.SeverActions_FollowGuard_Prisoner
+            ActorUtil.RemovePackageOverride(akVictim, arrestS.SeverActions_FollowGuard_Prisoner)
+        EndIf
+        If arrestS && arrestS.SeverActions_FollowTargetKW
+            SeverActionsNative.LinkedRef_Clear(akVictim, arrestS.SeverActions_FollowTargetKW)
+        EndIf
+    EndIf
+    If phaseNow == 0
+        _UnbindCaptive(akVictim)
+        akVictim.SetAV("Aggression", afOrigAggression)
+        akVictim.SetAV("Confidence", afOrigConfidence)
+        _ReleaseCaptiveHold(akVictim)
+    EndIf
+    Return True
+EndFunction
+
 Function _OnKidnapGrabResolved(Actor akKidnapper)
     {Leg 1 done: seize the victim and start the march. Called from both the orchestrator
-     completion (fallback mode) and KidnapTick (alias mode / same-cell detection).}
+     completion (by road) and KidnapTick (alias mode / same-cell detection).}
     Actor victim = SeverActionsNativeExt.Native_Kidnap_FindVictimOf(akKidnapper)
     If victim && SeverActionsNativeExt.Native_Kidnap_GetPhase(victim) != 1
         Return  ; a late duplicate: this captor is fetching nobody
@@ -2363,7 +2576,6 @@ Function _OnKidnapGrabResolved(Actor akKidnapper)
         EndIf
         _EndKidnapTravel(akKidnapper)
         _EndDispatchAliases(akKidnapper, victim)
-        _CancelTravel(akKidnapper)  ; a grab KidnapTick resolved can leave leg 1 live
         Return
     EndIf
 
@@ -2398,7 +2610,16 @@ Function _OnKidnapGrabResolved(Actor akKidnapper)
         victim.MoveTo(akKidnapper)
     EndIf
 
-    ; Pacify via the shared helper (capture-then-zero + prisoner faction).
+    ; Pacify via the shared helper (capture-then-zero + prisoner faction). The originals are kept
+    ; here too, for _SeizureCalledOff: a release takes the entry's with it.
+    Float origAggr = SeverActionsNativeExt.Native_Kidnap_GetOrigAggression(victim)
+    Float origConf = SeverActionsNativeExt.Native_Kidnap_GetOrigConfidence(victim)
+    If origAggr < 0.0
+        origAggr = victim.GetAV("Aggression")
+    EndIf
+    If origConf < 0.0
+        origConf = victim.GetAV("Confidence")
+    EndIf
     _PacifyCaptive(victim)
     SeverActions_Arrest arrest = _Arrest()
 
@@ -2433,6 +2654,10 @@ Function _OnKidnapGrabResolved(Actor akKidnapper)
         EndIf
     EndIf
 
+    If _SeizureCalledOff(victim, origAggr, origConf)
+        Return
+    EndIf
+
     ; Victim trails the kidnapper (the arrest escort): follow package on a LinkedRef, at 110 so
     ; it outranks the travel package (TRAVEL_PACKAGE_PRIORITY) while loaded.
     If arrest && arrest.SeverActions_FollowGuard_Prisoner && arrest.SeverActions_FollowTargetKW
@@ -2440,17 +2665,19 @@ Function _OnKidnapGrabResolved(Actor akKidnapper)
         ActorUtil.AddPackageOverride(victim, arrest.SeverActions_FollowGuard_Prisoner, 110, 1)
         victim.EvaluatePackage()
     EndIf
-    SeverActionsNativeExt.Native_Kidnap_SetPhase(victim, 2)  ; no-op: phase already claimed 1->2 at entry
-
-    ; Leg 2 — march to the destination.
+    ; Leg 2 - march to the destination, by road when it is not close by.
+    ObjectReference legDest = SeverActionsNativeExt.Native_Kidnap_GetDestAnchor(victim)
+    If legDest && SeverActionsNativeExt.Native_Kidnap_GetAliasMode(victim) && !_BothLoaded(akKidnapper, legDest)
+        _EndDispatchAliases(akKidnapper, victim)
+    EndIf
+    SeverActionsNativeExt.Native_Kidnap_BumpOffscreenTicks(victim, true)
     If SeverActionsNativeExt.Native_Kidnap_GetAliasMode(victim) && arrest
         ; ALIAS MODE (the arrest return-leg trick): re-point the target alias at the destination.
         ; The victim rides DispatchPrisonerAlias so her escort AI keeps running unloaded and the
         ; pair emerges from interiors together.
-        ObjectReference aliasDest = SeverActionsNativeExt.Native_Kidnap_GetDestAnchor(victim)
-        If aliasDest
+        If legDest
             arrest.DispatchTargetAlias.Clear()
-            arrest.DispatchTargetAlias.ForceRefTo(aliasDest)
+            arrest.DispatchTargetAlias.ForceRefTo(legDest)
             If arrest.DispatchPrisonerAlias && arrest.DispatchPrisonerAlias.GetReference() == None
                 arrest.DispatchPrisonerAlias.ForceRefTo(victim)
             EndIf
@@ -2472,30 +2699,27 @@ Function _OnKidnapGrabResolved(Actor akKidnapper)
             Return
         EndIf
     Else
-        ; FALLBACK: two journeys on the travel core to the destination anchor resolved at kidnap
-        ; start. The victim's own journey keeps her high-process (Traveler pool alias),
-        ; with the escort override on top. No greet on approach. KidnapTick detects arrival
-        ; through Native_GetTravelState ("waiting").
-        _EndKidnapTravel(akKidnapper)  ; strip the leg-1 override and, once the leg has ended, its link
+        ; By road, both of them: the victim's own leg keeps her high-process and level with the
+        ; kidnapper unseen, and the escort override above (110) walks her at his heel while loaded.
+        _EndKidnapTravel(akKidnapper)
+        SeverActionsNativeExt.Native_Kidnap_SetLegDeadline(victim, 0.0)
         String destName = SeverActionsNativeExt.Native_Kidnap_GetDestLabel(victim)
-        ObjectReference legDest = SeverActionsNativeExt.Native_Kidnap_GetDestAnchor(victim)
-        Bool started = false
-        If legDest && destName != ""
-            started = SeverActions_TravelCore.BeginJourney(akKidnapper, legDest, destName, 48.0, false, SPEED_JOG, false, None)
-            If started
-                SeverActions_TravelCore.BeginJourney(victim, legDest, destName, 48.0, false, SPEED_JOG, false, None)
-                ; Re-assert the escort on top of her journey's travel package.
-                If arrest && arrest.SeverActions_FollowGuard_Prisoner
-                    ActorUtil.AddPackageOverride(victim, arrest.SeverActions_FollowGuard_Prisoner, 110, 1)
-                    victim.EvaluatePackage()
-                EndIf
-            EndIf
+        Bool started = legDest && _BeginLeg(akKidnapper, victim, legDest, true)
+        If started
+            SeverActionsNative.Native_SetTravelState(akKidnapper, "traveling", destName)
+            _CancelTravel(victim)
+            SeverActionsNativeExt.Travel_Begin(victim, legDest, Game.GetFormFromFile(TRAVEL_TARGET_KEYWORD_FORMID, "SeverActions.esp") as Keyword, \
+                250.0, "kidnap_victim", LEG_OPTIONS_QUIET, 0, SPEED_WALK)
         EndIf
-        Debug.Trace("[SeverActions_Kidnap] Kidnap: leg 2 (journey fallback) started=" + started + " dest '" + destName + "'")
+        Debug.Trace("[SeverActions_Kidnap] Kidnap: leg 2 (by road) started=" + started + " dest '" + destName + "'")
+        If _SeizureCalledOff(victim, origAggr, origConf)
+            _EndKidnapTravel(akKidnapper)
+            _CancelTravel(victim)
+            _ClearTravelLink(victim)
+            Return
+        EndIf
         If !started
-            ; No anchor or label, or the orchestrator refused: bind where they stand. End a
-            ; leg 1 KidnapTick resolved while it was still live, or it keeps its link.
-            _CancelTravel(akKidnapper)
+            ; No anchor, or the orchestrator refused: bind where they stand.
             _BindCaptive(victim, akKidnapper)
             Return
         EndIf
@@ -2543,9 +2767,7 @@ Function _OnKidnapTransportResolved(Actor akKidnapper, String status)
         _CancelTravel(akKidnapper)
         Return
     EndIf
-    ; End the kidnapper's journey BEFORE the bind so its arrival sandbox does not fight the
-    ; guard anchor (_BindCaptive ends the victim's). The handle is already terminal, so no
-    ; "cancelled" event comes back.
+    ; End the kidnapper's leg BEFORE the bind (_BindCaptive ends the victim's).
     _CancelTravel(akKidnapper)
     ObjectReference destMarker = SeverActionsNativeExt.Native_Kidnap_GetDestAnchor(victim)
     If destMarker
@@ -2620,6 +2842,7 @@ Function _BindCaptive(Actor akVictim, Actor akKidnapper, Bool abGuard = true, Bo
         EndIf
     EndIf
     _CancelTravel(akVictim)
+    _ClearTravelLink(akVictim)
 
     ; The BoundCaptiveMarker driven the vanilla way (a pure Sit package on the FurnitureTargetKW
     ; linked ref), so the pose self-restores on cell reload. NOT registered with
@@ -2651,6 +2874,8 @@ Function _BindCaptive(Actor akVictim, Actor akKidnapper, Bool abGuard = true, Bo
             holdMarker = akVictim.PlaceAtMe(markerBase, 1, true)
         EndIf
         If holdMarker
+            ; Before anybody can sit down on it: a guard or an inn guest would kneel in their place.
+            SeverActionsNativeExt2.Kidnap_KeepMarker(holdMarker)
             ; KIDNAP (kneel) is furniture-driven: EvaluatePackage below paths the victim INTO the
             ; furniture entry, which is what engages the kneel. Teleporting onto the marker puts
             ; them inside the volume and entry no-ops, so MoveTo only when genuinely far.
@@ -2665,22 +2890,17 @@ Function _BindCaptive(Actor akVictim, Actor akKidnapper, Bool abGuard = true, Bo
                 If akVictim.GetParentCell() != holdMarker.GetParentCell() || akVictim.GetDistance(holdMarker) > 300.0
                     akVictim.MoveTo(holdMarker)
                 EndIf
+                ; Drop the march's bound offset, which would layer over the kneel. Before the package:
+                ; one already at the marker is on it within a frame or two, and a reset after that
+                ; stands them up while the engine still counts them as kneeling.
+                Debug.SendAnimationEvent(akVictim, "IdleForceDefaultState")
+                StorageUtil.UnsetIntValue(akVictim, "SeverKidnap_KneelTries")
                 SeverActionsNativeExt.LinkedRef_SetPermanent(akVictim, holdMarker, furnKW)
                 ActorUtil.AddPackageOverride(akVictim, sitPkg, 95, 1)
                 ; Also seat the sit package through the captive-alias pool (see
                 ; CAPTIVE_QUEST_FORMID). The override stays, and so does the LinkedRef: the alias
                 ; package anchors through it too.
-                Int captiveAliasIdx = FindFreeCaptiveAlias()
-                If captiveAliasIdx >= 0
-                    ReferenceAlias cal = GetCaptiveAlias(captiveAliasIdx)
-                    If cal
-                        cal.ForceRefTo(akVictim)
-                        SeverActionsNativeExt.Native_Kidnap_SetAliasIndex(akVictim, captiveAliasIdx)
-                        DebugMsg("CaptiveAlias: seated " + akVictim.GetDisplayName() + " in alias " + captiveAliasIdx)
-                    EndIf
-                ElseIf GetCaptiveQuest()
-                    DebugMsg("CaptiveAlias: pool exhausted (" + CAPTIVE_ALIAS_POOL_SIZE + " slots): " + akVictim.GetDisplayName() + " stays on the override hold")
-                EndIf
+                _SeatCaptiveAlias(akVictim)
             EndIf
             ; The guard anchors to the marker (at the captor) in either style. Only a guard: a
             ; captor who is not standing watch (UnleashCaptive's may be elsewhere, or dead)
@@ -2696,9 +2916,8 @@ Function _BindCaptive(Actor akVictim, Actor akKidnapper, Bool abGuard = true, Bo
 
     ; Hood, equip-locked; a RESTRAINT hold stays bare-headed (kidnap_context narrates that).
     If !bindIsRestraint
-        ; Kneel: the furniture supplies the bound-hands pose, so drop the march's offset (it
-        ; would layer over the kneel) and the walk cuffs. The standing restraint keeps both.
-        Debug.SendAnimationEvent(akVictim, "IdleForceDefaultState")
+        ; Kneel: the furniture supplies the bound-hands pose, so the walk cuffs go. The standing
+        ; restraint keeps them.
         If arrest && arrest.SeverActions_PrisonerCuffs
             akVictim.UnequipItem(arrest.SeverActions_PrisonerCuffs, false, true)
             akVictim.RemoveItem(arrest.SeverActions_PrisonerCuffs, 1, true)
@@ -2726,14 +2945,9 @@ Function _BindCaptive(Actor akVictim, Actor akKidnapper, Bool abGuard = true, Bo
     EndIf
     SeverActionsNativeExt.Native_Kidnap_SetHeld(akVictim, holdMarker)
 
-    ; Delete the MoveCaptiveHere pin: it was only the march's destination anchor, and a
+    ; Delete the pin (_DropMovePin): it was only the march's destination anchor, and a
     ; force-persistent ref would leak forever. Every move-here bind passes here exactly once.
-    ObjectReference movePin = StorageUtil.GetFormValue(akVictim, "SeverKidnap_MovePin") as ObjectReference
-    If movePin
-        movePin.Disable()
-        movePin.Delete()
-        StorageUtil.UnsetFormValue(akVictim, "SeverKidnap_MovePin")
-    EndIf
+    _DeleteMovePin(akVictim)
 
     If abGuard
         ; The kidnapper stands guard, ANCHORED: KidnapGuardSandbox (r=180) on the hold marker keeps
@@ -2879,8 +3093,9 @@ Bool Function _IsCaptiveGuarded(Actor akVictim)
 EndFunction
 
 Function _DeleteKidnapHomeMarker(Actor akVictim)
-    {Delete the persistent pre-grab home marker. Call before every
-     Native_Kidnap_Clear — a cleared entry orphans the ref forever.}
+    {Delete the persistent pre-grab home marker, and the pin of a march that never arrived. Call
+     before every Native_Kidnap_Clear — a cleared entry orphans the refs forever.}
+    _DeleteMovePin(akVictim)
     ObjectReference hm = SeverActionsNativeExt.Native_Kidnap_GetHomeMarker(akVictim)
     If hm
         hm.Disable()
@@ -3443,6 +3658,83 @@ String Function _NameClause(String targetName)
     Return " called " + targetName
 EndFunction
 
+Function _HealKneel(Actor akVictim)
+    {A captive the engine counts as kneeling on their marker while their body stands (another mod's
+     idle, a pose reset): off the marker and back on. Told by the height of the head, since nothing else
+     says so. Three tries a hold, so a body this misjudges is not walked about forever.}
+    Float head = NetImmerse.GetNodeWorldPositionZ(akVictim, "NPC Head [Head]", False) - akVictim.GetPositionZ()
+    Int tries = StorageUtil.GetIntValue(akVictim, "SeverKidnap_KneelTries", 0)
+    ; About 120 standing and 80 on the knees, at scale 1.
+    If head < 100.0 * akVictim.GetScale() || tries >= 3 || !_OnKneelHold(akVictim)
+        Return
+    EndIf
+    Package sitPkgK = Game.GetFormFromFile(KIDNAP_SIT_PKG_FORMID, "SeverActions.esp") as Package
+    If !sitPkgK
+        Return
+    EndIf
+    StorageUtil.SetIntValue(akVictim, "SeverKidnap_KneelTries", tries + 1)
+    Debug.Trace("[SeverActions_Kidnap] Kidnap: " + akVictim.GetDisplayName() + " stands where they should kneel (head at " + head + ") - seating them again")
+    ActorUtil.RemovePackageOverride(akVictim, sitPkgK)
+    _FreeCaptiveAlias(akVictim)
+    Debug.SendAnimationEvent(akVictim, "IdleForceDefaultState")
+    akVictim.EvaluatePackage()
+    Utility.Wait(1.5)
+    ; Unless they were freed, tied, led or untied meanwhile; and the same again once it is on, for
+    ; one of those under way right now.
+    If !_OnKneelHold(akVictim)
+        Return
+    EndIf
+    Debug.Trace("[SeverActions_Kidnap] Kidnap: " + akVictim.GetDisplayName() + " back to the marker (sit state " + akVictim.GetSitState() + ")")
+    ActorUtil.AddPackageOverride(akVictim, sitPkgK, 95, 1)
+    _SeatCaptiveAlias(akVictim)
+    If !_OnKneelHold(akVictim)
+        ActorUtil.RemovePackageOverride(akVictim, sitPkgK)
+        _FreeCaptiveAlias(akVictim)
+    EndIf
+    akVictim.EvaluatePackage()
+EndFunction
+
+Bool Function _OnKneelHold(Actor akVictim)
+    {Held on the kneeling marker. By the LinkedRef: everything that takes a captive off it clears that
+     along with the sit package, well before the flags and the phase say so.}
+    Keyword kneelKW = SeverActions_FurnitureLib.TargetKeyword()
+    ObjectReference kneelM = SeverActionsNativeExt.Native_Kidnap_GetMarker(akVictim)
+    Return kneelKW && kneelM && akVictim.GetLinkedRef(kneelKW) == kneelM && SeverActionsNativeExt.Native_Kidnap_GetPhase(akVictim) == 3
+EndFunction
+
+Bool Function _MeansHere(String asPlace)
+    {No place named, or one that only says "here": the captive is wanted where the player stands.}
+    Return asPlace == "" || asPlace == "here" || asPlace == "back here" || asPlace == "right here" \
+        || asPlace == "to me" || asPlace == "back to me" || asPlace == "the player" || asPlace == Game.GetPlayer().GetDisplayName()
+EndFunction
+
+ObjectReference Function _DropMovePin(Actor akVictim)
+    {A marker where the player stands, for akVictim's march to end at; None when it cannot be placed.
+     _BindCaptive deletes it once the hold marker stands there, _DeleteKidnapHomeMarker otherwise.}
+    Form pinBase = Game.GetFormFromFile(0x00000034, "Skyrim.esm")   ; XMarkerHeading
+    If !pinBase
+        Return None
+    EndIf
+    _DeleteMovePin(akVictim)
+    ; abForcePersist TRUE is load-bearing, as for the hold marker: a default PlaceAtMe ref unloads
+    ; with its cell and the captive's low-process AI dereferences the gone anchor (BGSProcedureSit CTD).
+    ObjectReference pin = Game.GetPlayer().PlaceAtMe(pinBase, 1, true, false)
+    If pin
+        StorageUtil.SetFormValue(akVictim, "SeverKidnap_MovePin", pin)
+    EndIf
+    Return pin
+EndFunction
+
+Function _DeleteMovePin(Actor akVictim)
+    {Force-persistent refs never unload, so a pin that did its job, or never will, is deleted.}
+    ObjectReference pin = StorageUtil.GetFormValue(akVictim, "SeverKidnap_MovePin") as ObjectReference
+    If pin
+        pin.Disable()
+        pin.Delete()
+        StorageUtil.UnsetFormValue(akVictim, "SeverKidnap_MovePin")
+    EndIf
+EndFunction
+
 String Function _PlaceLabel(Actor akAt)
     {A destination label kidnap_context can read to the captive and the captor alike: the name of
      akAt's current location, or a neutral phrase. Never a pronoun.}
@@ -3489,6 +3781,7 @@ Bool Function LeashCaptive(Actor akVictim, Actor akLeader, Bool abJustBound = fa
     If sitPkgL
         ActorUtil.RemovePackageOverride(akVictim, sitPkgL)
     EndIf
+    _FreeCaptiveAlias(akVictim)   ; the kneel's seat; _BindCaptive gives a new one
     If furnLKW
         SeverActionsNative.LinkedRef_Clear(akVictim, furnLKW)
     EndIf
@@ -3781,6 +4074,7 @@ Function UntieCaptive(Actor akSpeaker, String targetName)
     If sitPkgU
         ActorUtil.RemovePackageOverride(victim, sitPkgU)
     EndIf
+    _FreeCaptiveAlias(victim)   ; the kneel's seat; _BindCaptive gives a new one
     If furnUKW
         SeverActionsNative.LinkedRef_Clear(victim, furnUKW)
     EndIf
@@ -3901,8 +4195,6 @@ Function _AbortKidnap(Actor akKidnapper)
     _EndKidnapTravel(akKidnapper)
     _EndDispatchAliases(akKidnapper, victim)
     _EndGuardDuty(akKidnapper)
-    ; The grab or transport leg's travel (no-op when none).
-    _CancelTravel(akKidnapper)
     If !victim
         Return
     EndIf
@@ -4051,8 +4343,7 @@ Function ReleaseCaptive(Actor akActor, String targetName)
                 SeverActionsNativeExt.Arrival_Cancel(kidnapper)
                 _EndRestrainApproach(kidnapper)
             EndIf
-            ; A journey in progress (no-op when not travelling).
-            _CancelTravel(kidnapper)
+            _EndKidnapTravel(kidnapper)
         EndIf
     EndIf
     ; Consequences BEFORE the entry is cleared (reads grab record + flags).
@@ -4117,8 +4408,9 @@ Function _UnbindCaptive(Actor akVictim)
     Keyword furnKW = SeverActions_FurnitureLib.TargetKeyword()
     Package furnPkg = SeverActions_FurnitureLib.UsePackage()
 
-    ; The victim's own journey (the leg-2 fallback); no-op when none.
+    ; The victim's own leg of the march; no-op when none.
     _CancelTravel(akVictim)
+    _ClearTravelLink(akVictim)
 
     ; Release the restraint + play the getting-up animation.
     akVictim.SetDontMove(false)

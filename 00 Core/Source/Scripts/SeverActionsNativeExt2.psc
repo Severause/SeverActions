@@ -1870,6 +1870,8 @@ Bool Function Agreement_Finish(Actor who, Int token, Bool started, String reason
 Bool Function Agreement_Blocks(Actor who, String service) Global Native
 ObjectReference[] Function Container_Candidates(Actor who, String containerName, String containerRefID) Global Native
 String Function Container_Identity(Actor who, ObjectReference target, Bool reached, Bool requireOpen) Global Native
+; Keeps a captive's hold marker (furniture) from anybody on a sandbox package. The DLL repeats it every load.
+Function Kidnap_KeepMarker(ObjectReference akMarker) Global Native
 String[] Function Review_Take(Actor who, Int ticket) Global Native
 Bool Function Review_ClaimSale(Actor who) Global Native
 ; Hands back a claim whose sale was refused, so the next attempt goes through.

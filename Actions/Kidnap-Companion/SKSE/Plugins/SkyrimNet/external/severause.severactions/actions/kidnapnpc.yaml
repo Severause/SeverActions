@@ -1,9 +1,9 @@
 customCategory: sa_captives
 name: KidnapNPC
-description: "Use only when {{ player.name }} explicitly orders the speaker to abduct a named person and says where to take them, and the speaker agrees in this line. The speaker leaves at once, seizes the target wherever they are, delivers them bound and hooded, and stands guard. Not for fetching someone who would come willingly, jokes, grumbling or 'we should grab him someday'. Abducting quest-important people can break their quests. To bind someone standing here, RestrainNPC."
+description: "Use only when {{ player.name }} explicitly orders the speaker to abduct a named person and the speaker agrees in this line, or is told to go ahead after agreeing. The speaker leaves at once, seizes the target wherever they are, delivers them bound and hooded to the place named, or back here when none is, and stands guard. Not for fetching someone who would come willingly, jokes, grumbling or 'we should grab him someday'. Abducting quest-important people can break their quests. To bind someone standing here, RestrainNPC."
 version: 2
 label: abduct someone
-summary: "Set off now to abduct a named person on the player's order and deliver them somewhere."
+summary: "Set off now to abduct a named person on the player's order and bring them back."
 category: combat
 risk: high
 questEditorId: SeverActions
@@ -21,7 +21,9 @@ parameterMapping:
   - type: dynamic
     name: destination
     kind: text
-    description: "where to deliver them: a named place, house or interior (e.g. 'Breezehome', 'Whiterun')"
+    description: "where to deliver them: a named place, house or interior (e.g. 'Breezehome', 'Riften'). A place named only as where to find them is not it. Empty when none was named: they are brought back here"
+    optional: true
+    default: ""
 enabled: true
 defaultPriority: 9
 eligibilityRules:

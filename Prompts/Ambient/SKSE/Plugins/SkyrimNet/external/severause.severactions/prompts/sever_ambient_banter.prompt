@@ -9,10 +9,14 @@ You are an ambient banter director for the world of Skyrim. You decide whether t
 {% set candidateUUIDs = unique(candidateUUIDs) %}
 ## Who Is Nearby
 
+{% set whoUUIDs = [] %}
+{% set whoNames = [] %}
 {% for whoUUID in candidateUUIDs %}
 {% if whoUUID and whoUUID != 0 %}
 {% set who = decnpc(whoUUID) %}
 {% if who and who.name %}
+{% set whoUUIDs = append(whoUUIDs, whoUUID) %}
+{% set whoNames = append(whoNames, who.name) %}
 **{{ who.name }}** ({{ who.race }}{% if who.class != "" and who.class != "unknown" %}, {{ who.class }}{% endif %})
 {% set whoSummary = render_character_profile("bio_summary", whoUUID) %}
 {% set whoPersonality = render_character_profile("bio_personality", whoUUID) %}
@@ -46,6 +50,7 @@ These pairs of non-follower NPCs near the player could plausibly talk to each ot
 {% set events = get_recent_events(25, candidateUUIDs) %}
 {% set spokenEvents = [] %}
 {% set otherEvents = [] %}
+{% set someoneMissed = false %}
 {# Only what others could hear or see: thoughts, telepathy, monologue and diary events are private to one actor. #}
 {% for ev in events %}
 {% if ev.type == "dialogue" or ev.type == "dialogue_npc" or ev.type == "dialogue_player" or ev.type == "dialogue_player_stt" or ev.type == "dialogue_player_text" or ev.type == "dialogue_background" %}
@@ -58,7 +63,19 @@ These pairs of non-follower NPCs near the player could plausibly talk to each ot
 {% endfor %}
 {% if length(spokenEvents) > 0 %}
 {% for ev in spokenEvents %}
-[{{ ev.gameTimeStr }}] {{ default(ev.data.speaker, default(ev.data.player_name, "someone")) }}{% if existsIn(ev.data, "listener") and ev.data.listener != "" %} to {{ ev.data.listener }}{% else if existsIn(ev.data, "target") and ev.data.target != "" %} to {{ ev.data.target }}{% endif %}: {{ ev.data.dialogue }}
+{# Who was in earshot (ev.actors): a line is marked only when some of them were not. #}
+{% set there = [] %}
+{% for u in whoUUIDs %}
+{% if u in ev.actors or u == ev.originatingActor or u == ev.targetActor %}
+{% set there = append(there, at(whoNames, loop.index)) %}
+{% endif %}
+{% endfor %}
+{% set mark = "" %}
+{% if length(there) > 0 and length(there) < length(whoUUIDs) %}
+{% set mark = " (there: " + join(there, ", ") + ")" %}
+{% set someoneMissed = true %}
+{% endif %}
+[{{ ev.gameTimeStr }}] {{ default(ev.data.speaker, default(ev.data.player_name, "someone")) }}{% if existsIn(ev.data, "listener") and ev.data.listener != "" %} to {{ ev.data.listener }}{% else if existsIn(ev.data, "target") and ev.data.target != "" %} to {{ ev.data.target }}{% endif %}: {{ ev.data.dialogue }}{{ mark }}
 {% endfor %}
 {% else %}
 No recent dialogue captured.
@@ -71,7 +88,18 @@ Deaths, crimes and other things that happened to them, oldest first. Each carrie
 {% if length(otherEvents) > 0 %}
 {% for ev in otherEvents %}
 {% if loop.index >= length(otherEvents) - 8 %}
-- [{{ ev.gameTimeStr }}] {{ format_event(ev, "compact") }}
+{% set there = [] %}
+{% for u in whoUUIDs %}
+{% if u in ev.actors or u == ev.originatingActor or u == ev.targetActor %}
+{% set there = append(there, at(whoNames, loop.index)) %}
+{% endif %}
+{% endfor %}
+{% set mark = "" %}
+{% if length(there) > 0 and length(there) < length(whoUUIDs) %}
+{% set mark = " (there: " + join(there, ", ") + ")" %}
+{% set someoneMissed = true %}
+{% endif %}
+- [{{ ev.gameTimeStr }}] {{ format_event(ev, "compact") }}{{ mark }}
 {% endif %}
 {% endfor %}
 {% else %}
@@ -227,6 +255,9 @@ Example seeds, already in that form (<target> stands for the target's name; neve
 - **Scan the "Topics Already Covered" list before deciding.** If your candidate topic shares a theme with anything there, pick a different theme. Same theme = same answer, no matter how the words are arranged.
 - **Avoid recycling beat types within the same in-game day.** If today's banter at this location already had a Local-Gossip beat, pick a Trade or Civic beat next.
 - **Never invent a specific past.** Everyday colour with no name on it is fine: a slow day, a difficult customer, a late delivery. A named person, or a specific event that happened (who did what, and when), must come from the bios, "Recent Events" or "What Else Is On Record". The seeds above name such things only as shapes; fill them from what is on record, or pick a beat that needs none: the trade, the place, the hour, an opinion, a trait from a bio.
+{% if someoneMissed %}
+- **Nobody knows what they missed.** An entry marked (there: ...) was seen or heard only by the people it names. Never have anyone else bring it up, tease about it or hint at it, and never invent how they found out.
+{% endif %}
 - **Mine the bios for specifics.** Each NPC's bio has unique hooks (hometown, profession, family, peeves, secrets). The topic should USE one specific hook from one NPC and contrast against the OTHER's hook. Generic topics anyone could have are forbidden if a bio-specific one is available.
 - **No generic filler.** Never pick "casual conversation", "small talk", or "passing the time" as a topic.
 

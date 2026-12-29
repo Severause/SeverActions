@@ -1,6 +1,7 @@
 {% if render_mode == "full" or render_mode == "thoughts" or render_mode == "transform" or render_mode == "dialogue_target" %}
 {# Fertility Mode state from the SkyrimNet_FM_* StorageUtil keys SeverActions_FertilityMode_Bridge writes. Pregnancy and recovery get a section that opens with its guidance line
-   (vivid text placed ahead of a guardrail outweighs it); a cycle state is one private background line no memory may keep, and observers see almost nothing of it. #}
+   (vivid text placed ahead of a guardrail outweighs it); a cycle state is one private background line no memory may keep, and observers see almost nothing of it.
+   Women only: the bridge refreshes nobody else's keys, so after a sex change the last ones stay. #}
 {% set first_person = (render_mode == "full" or render_mode == "thoughts" or render_mode == "transform") %}
 {% set third_person = (render_mode == "dialogue_target") %}
 {% if isValidActor(actorUUID) %}
@@ -9,8 +10,8 @@
 {% set fert_cycle_day = papyrus_util("GetIntValue", actorUUID, "SkyrimNet_FM_CycleDay", -1) %}
 {% set fert_has_baby = papyrus_util("GetIntValue", actorUUID, "SkyrimNet_FM_HasBaby", 0) %}
 
-{% if fert_state != "normal" and fert_state != "" %}
 {% set actor = decnpc(actorUUID) %}
+{% if fert_state != "normal" and fert_state != "" and actor.gender == "Female" %}
 {% set actorName = actor.name %}
 {% set subj = actor.subjectivePronoun %}
 {% set poss = actor.possessiveAdjective %}

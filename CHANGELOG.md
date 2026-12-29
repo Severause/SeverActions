@@ -1,5 +1,47 @@
 # SeverActions Changelog
 
+## v4.9.6 - Bound and Delivered
+
+A bugfix release, mostly from your reports. Installing this version: install it over 4.9.5 with Replace. Saves load as they are, and the installer's pages and choices are the same. Replace every file: the plugin and the scripts are checked against each other when a save loads, and a mix of two versions stops with a message. Going back to an older version afterwards is not supported. Magelight UI and Phantasm stay separate mods, as in 4.9.5.
+
+**Load orders with every full plugin slot in use.** With all 254 full plugin slots taken, SeverActions could not tell which plugin a character from a full plugin comes from, Skyrim's own characters included. Their pictures did not show, and Retake answered that the face could not be saved yet. Bio Blocks kept in every save could not be set on them, and a character who was not loaded could be taken for one whose mod was removed, which can drop their saved outfits or their home and work spots. All of these work now. This goes back to 4.8.0. (Thanks to the player who sent the logs.)
+
+**A kidnapping far away gets under way.** Somebody told to kidnap a person in another town could stand where they were, because their order only worked on people close by. They now travel there and bring the captive back by road, through doors, and with help when they get stuck. A kidnapper already standing still in your save sets off once you load it.
+
+**Kidnapping orders need no drop-off place.** Leave out where to bring them and they are brought to where you gave the order; before, an order with no place did nothing. The Actions page takes a blank destination the same way.
+
+**The captive kneels and the guard stands.** The one standing guard could kneel down in the captive's place, and a captive set down right on their spot could stand there instead of kneeling. Both are fixed, also for captives already held in a save.
+
+**A recruited bandit keeps their face on a trip.** Generic people, like a bandit or a guard, are picked by the game from a list, and SeverActions stops it from picking again for anyone you keep. The first time you visited a place, the game picked again anyway for a companion who came along, so an Orc could arrive as a different woman under the same name. That no longer happens. Someone who has already changed can't be changed back, but a save from before the trip still has them as they were.
+
+**Bodyguards go off duty.** Somebody guarding or attending a person kept following them after their shift ended, or after you told them to follow you: the game refused to take them off the job. They now leave it, and anyone already stuck in a save is let go the next time you load it.
+
+**Captives and Levy soldiers give their place back.** The same fault kept a captive's place taken after they were freed, untied or led away, and there are only sixteen such places. A Levy soldier who joined you kept their patrol, which could pull them away from you.
+
+**Your people no longer fight each other.** Nothing kept a hold's steward and a camp sworn to you from fighting, and stewards do go out to visit camps, so one could cut down a crew that works for you. Everyone in your service, sworn camps included, is now kept from fighting each other and your companions. Brawls, duels and fights somebody was told to start still go ahead, and so does a fight with someone who turned on you. It follows the Prevent Follower Friendly Fire setting. (Thanks to CreepyBlackDude.)
+
+**Retainers spend their pay.** Wages and shares are real gold on the person, and nobody who works for you ever spent any, so a camp's crew could end up carrying 20,000 each. They now spend part of it every week, which lets a large pile shrink over time and keeps new pay from building up. Gold you left on them yourself is not touched. (Thanks to CreepyBlackDude.)
+
+**Bandit camps scrape by.** Everyone in a camp sworn to you was paid like a hired mercenary, 600 gold a week each, so a camp of ten brought in 6,000 a week and a bigger one more. A camp now earns as a camp: 75 gold a week for each of its first six people and 25 for each one after that, so ten of them make about 550 between them before luck, loyalty and tiers. Your cut is the same share as before, of that. This holds whatever job you give them, and the goods and shop sales from that job are cut to match. Goods made to order from your own materials are not. Investing in a camp member costs a tenth of what it did, since a tier is worth less there, and one you put on a wage their work used to cover is now paid 25 a week. A camp member also keeps at most 500 gold of their own pay: anything over that is gone at the next weekly payday, in saves that already have rich bandits too. Gold waiting for you to collect stays as it is.
+
+**NPCs notice when they don't have the gear.** Told to put on something that was not in their pack, an NPC did nothing and talked as if they were wearing it. They now know which item is missing, and the same goes for taking off something they aren't wearing. (Thanks to WingedGuardian.)
+
+**A waiting tag-along comes when called.** SkyrimNet has its own action for coming along. When the model picked that one for somebody tagging along with you who had been told to wait, the game said they were accompanying you and they stayed where they were. They now follow again. (Thanks to WingedGuardian.)
+
+**Banter sticks to what they were there for.** A companion could tease another about a talk they were never part of, and make up how they had heard it. The call that picks a banter topic now sees which companions were there for each line and event, and the same goes for other NPCs chatting around you. (Thanks to WingedGuardian.)
+
+**Plural item names are understood.** Asking a merchant for "2 Potions of Minor Healing" could get the answer that they had nothing called that, with seven of them in stock. "Potions of ...", "Scrolls of ..." and the like now find the item, for buying, selling, giving, taking and dropping.
+
+**Convenient Horses patch: Daedra followers can ride.** A Dremora or other humanlike Daedra follower whose race lacks the game's NPC keyword never got a horse. The optional Convenient Horses patch now hands them to Convenient Horses like everybody else. Atronachs, scamps and other Daedric creatures still stay on foot. (Thanks to Radarka.)
+
+**No fertility notes for men.** If a character's sex changed during a playthrough, the last Fertility Mode state from the woman's body stayed in the prompt, so a man could be described as being on his cycle. The fertility section is now written for women only.
+
+**The map page follows the civil war.** A hold's court on the map was always the one from before the war. It now shows who sits there in your save: Brunwulf instead of Ulfric once the Imperials hold Windhelm, Maven in Riften, and so on, holds traded at the peace council included. A seat whose holder was driven out with nobody named for it is left off. Winterhold's steward and housecarl were also the wrong way round.
+
+**The map no longer shrinks into a corner.** For some players the map on the World page came out small, as tall as the text in the panel beside it, with the rest of the page empty.
+
+**A changed intimacy stance no longer costs you the prompt cache.** With the Cache Enabled prompts for SkyrimNet, an NPC's stance sat in the cached part of the prompt. It is assessed again while you talk, and each time it changed, the provider read the whole prompt again at full price. It now comes after the chat, below what the NPC knows about you. Without those prompts nothing changes.
+
 ## v4.9.5 - Signed and Sealed
 
 **Magelight UI and Phantasm are no longer included. Install both as their own mods:** Magelight UI (Nexus mod 193303, 1.5.0 or newer) draws the menu, the popups and the quick wheel, and Phantasm (Nexus mod 197470) draws the Outfits mirror, the item view and the automatic faces. SeverActions used to carry a copy of each, and when that copy won over a newer one you had installed yourself, the menu or the pictures broke. If either is missing or too old, or an old copy from SeverActions is still in the way after a Merge, a message at the main menu says which one and what to do, and the menu and wheel keys say so when Magelight UI is missing.

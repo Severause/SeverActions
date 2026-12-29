@@ -379,6 +379,16 @@ Event OnSkyrimNetPackageAdded(String eventName, String strArg, Float numArg, For
         SkyrimNetApi.UnregisterPackage(akActor, "FollowPlayer")
         akActor.EvaluatePackage()
         Debug.Trace("[SeverActions_Follow] " + akActor.GetDisplayName() + " is on SA's follow seat - removed SkyrimNet's FollowPlayer")
+        ; AccompanyTarget on a tag-along told to wait calls them back. Whichever package this notice is for: a wait takes
+        ; FollowPlayer off, so the row removed above is a new call, and its own notice may come after this one.
+        ; CompanionFollow, not TagAlong_Execute, which would open its card once another notice has ended the wait.
+        If IsSandboxing(akActor) && !SeverActionsNativeExt.Native_GetIsFollower(akActor) && SeverActionsNative.Native_GetHasFollowPkg(akActor) && !SeverActionsNativeExt2.Agreement_Blocks(akActor, "escort")
+            SeverActions_FollowerManager fmResume = Game.GetFormFromFile(0x000D62, "SeverActions.esp") as SeverActions_FollowerManager
+            If fmResume
+                Debug.Trace("[SeverActions_Follow] AccompanyTarget calls back waiting tag-along " + akActor.GetDisplayName())
+                fmResume.CompanionFollow(akActor)
+            EndIf
+        EndIf
         Return
     EndIf
     ; A companion or a teammate keeps the follow it has, SA's or another framework's.

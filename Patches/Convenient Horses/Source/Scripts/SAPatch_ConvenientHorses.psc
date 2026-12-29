@@ -100,8 +100,18 @@ Bool Function _MaySeat(Actor a)
     If !a.IsPlayerTeammate() || !_Keeps(a)
         Return False
     EndIf
-    Keyword npcKeyword = Game.GetFormFromFile(0x00013794, "Skyrim.esm") as Keyword
-    Return a.HasKeyword(npcKeyword)
+    Return _CanRide(a)
+EndFunction
+
+Bool Function _CanRide(Actor a)
+    {People, by Convenient Horses' own test (ActorTypeNPC), and the Daedra shaped like them: a follower mod's Dremora
+     race can lack that keyword. Atronachs, scamps and the like are Daedra too, but carry ActorTypeCreature.}
+    If a.HasKeyword(Game.GetFormFromFile(0x00013794, "Skyrim.esm") as Keyword)
+        Return True
+    EndIf
+    Return a.HasKeyword(Game.GetFormFromFile(0x00013797, "Skyrim.esm") as Keyword) \
+        && !a.HasKeyword(Game.GetFormFromFile(0x00013795, "Skyrim.esm") as Keyword) \
+        && !a.HasKeyword(Game.GetFormFromFile(0x00035D59, "Skyrim.esm") as Keyword)
 EndFunction
 
 Int Function _FreeSlots(Quest chQuest)

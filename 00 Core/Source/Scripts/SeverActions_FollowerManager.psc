@@ -5495,6 +5495,11 @@ Function SetRoutineLocHere(Actor akActor, String kind, ObjectReference akDest = 
             DebugMsg("SetRoutineLocHere: failed to spawn work marker for " + akActor.GetDisplayName())
             Return
         EndIf
+        If (SeverActionsNative.Native_GetWorkLoc(akActor) as Actor) || SeverActionsNativeExt.Native_GetGuardAliasIndex(akActor) >= 0
+            ; From guarding a person to a place: the guard seat outranks the work seat, which the reconcile below
+            ; would find valid and keep, guard seat and all.
+            EmptySchedAlias(akActor, SCHEDULE_WORK)
+        EndIf
         _EndGuardAssignment(akActor)
         SeverActionsNativeExt2.Attend_Clear(akActor)
         ; The link is cosaved in LREF. Without the ESP keyword only the link is
@@ -7179,6 +7184,7 @@ Function SweepGuardAliasesOnLoad()
                     If SeverActionsNativeExt.Native_GetGuardAliasIndex(a) == i
                         SeverActionsNativeExt.Native_SetGuardAliasIndex(a, -1)
                     EndIf
+                    a.EvaluatePackage()   ; the guard package runs on until something picks again
                     Debug.Trace("[SeverActions] GuardPool sweep: emptied alias " + i + " (holder no longer guard-mode)")
                 Else
                     Int claimed = SeverActionsNativeExt.Native_GetGuardAliasIndex(a)

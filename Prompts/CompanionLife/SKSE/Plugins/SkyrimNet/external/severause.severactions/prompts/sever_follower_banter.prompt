@@ -5,6 +5,7 @@ You are a banter director for a party of companions in Skyrim. You decide whethe
 
 {% set followerCount = 0 %}
 {% set followerUUIDs = [] %}
+{% set followerNames = [] %}
 {% for f in followers %}
 {% set fUUID = formid_to_uuid(f.formId) %}
 {% if fUUID and fUUID != 0 %}
@@ -12,6 +13,7 @@ You are a banter director for a party of companions in Skyrim. You decide whethe
 {% if fNpc and fNpc.name %}
 {% set followerCount = followerCount + 1 %}
 {% set followerUUIDs = append(followerUUIDs, fUUID) %}
+{% set followerNames = append(followerNames, fNpc.name) %}
 ### {{ fNpc.name }} ({{ fNpc.race }}{% if fNpc.class != "" and fNpc.class != "unknown" %}, {{ fNpc.class }}{% endif %})
 Mood: {{ f.mood }} (-100 to 100) | Combat Style: {{ f.combatStyle }}
 {% set fSummary = render_character_profile("bio_summary", fUUID) %}
@@ -43,6 +45,7 @@ Mood: {{ f.mood }} (-100 to 100) | Combat Style: {{ f.combatStyle }}
 {% set events = get_recent_events(30, followerUUIDs) %}
 {% set spokenEvents = [] %}
 {% set otherEvents = [] %}
+{% set someoneMissed = false %}
 {# Only what others could hear or see: thoughts, telepathy, monologue and diary events are private to one actor. #}
 {% for ev in events %}
 {% if ev.type == "dialogue" or ev.type == "dialogue_npc" or ev.type == "dialogue_player" or ev.type == "dialogue_player_stt" or ev.type == "dialogue_player_text" or ev.type == "dialogue_background" %}
@@ -55,7 +58,19 @@ Mood: {{ f.mood }} (-100 to 100) | Combat Style: {{ f.combatStyle }}
 {% endfor %}
 {% if length(spokenEvents) > 0 %}
 {% for ev in spokenEvents %}
-[{{ ev.gameTimeStr }}] {{ default(ev.data.speaker, default(ev.data.player_name, "someone")) }}{% if existsIn(ev.data, "listener") and ev.data.listener != "" %} to {{ ev.data.listener }}{% else if existsIn(ev.data, "target") and ev.data.target != "" %} to {{ ev.data.target }}{% endif %}: {{ ev.data.dialogue }}
+{# Who was in earshot (ev.actors): a line is marked only when some of them were not. #}
+{% set there = [] %}
+{% for u in followerUUIDs %}
+{% if u in ev.actors or u == ev.originatingActor or u == ev.targetActor %}
+{% set there = append(there, at(followerNames, loop.index)) %}
+{% endif %}
+{% endfor %}
+{% set mark = "" %}
+{% if length(there) > 0 and length(there) < length(followerUUIDs) %}
+{% set mark = " (there: " + join(there, ", ") + ")" %}
+{% set someoneMissed = true %}
+{% endif %}
+[{{ ev.gameTimeStr }}] {{ default(ev.data.speaker, default(ev.data.player_name, "someone")) }}{% if existsIn(ev.data, "listener") and ev.data.listener != "" %} to {{ ev.data.listener }}{% else if existsIn(ev.data, "target") and ev.data.target != "" %} to {{ ev.data.target }}{% endif %}: {{ ev.data.dialogue }}{{ mark }}
 {% endfor %}
 {% else %}
 No recent dialogue involving companions.
@@ -68,7 +83,18 @@ Deaths, crimes and other things that happened to them, oldest first. Each carrie
 {% if length(otherEvents) > 0 %}
 {% for ev in otherEvents %}
 {% if loop.index >= length(otherEvents) - 8 %}
-- [{{ ev.gameTimeStr }}] {{ format_event(ev, "compact") }}
+{% set there = [] %}
+{% for u in followerUUIDs %}
+{% if u in ev.actors or u == ev.originatingActor or u == ev.targetActor %}
+{% set there = append(there, at(followerNames, loop.index)) %}
+{% endif %}
+{% endfor %}
+{% set mark = "" %}
+{% if length(there) > 0 and length(there) < length(followerUUIDs) %}
+{% set mark = " (there: " + join(there, ", ") + ")" %}
+{% set someoneMissed = true %}
+{% endif %}
+- [{{ ev.gameTimeStr }}] {{ format_event(ev, "compact") }}{{ mark }}
 {% endif %}
 {% endfor %}
 {% else %}
@@ -147,6 +173,9 @@ Prefer silence unless a recent public event clearly calls for a reaction.
 An ordinary shared detail is enough if it matters to these two people. A complaint, a practical suggestion or a dry aside can stand alone.
 {% endif %}
 - Start with something both saw or heard, a current task or an unfinished exchange. Leave an ongoing player conversation alone. If a companion just asked the other a direct question and still needs an answer, let the listener answer that question before starting a new topic.
+{% if someoneMissed %}
+- **Nobody knows what they missed.** An entry marked (there: ...) was seen or heard only by the companions it names. Never have anyone else bring it up, tease about it or hint at it, and never invent how they found out.
+{% endif %}
 - Use personality, mood and familiarity to shape the reaction. Private biography is not shared knowledge. Do not probe someone's trauma, ancestry, powers, faith or secrets just because they stand out in a profile. A serious subject needs a reason in the current conversation.
 - Keep it to one concrete point someone could express in a breath. Prefer a remark when no answer is needed. Ask a plain question only when the other person can genuinely help. Avoid riddles, metaphors, debates, invented incidents and questions that demand a life story.
 - Respect the rotation and topic history. If nothing fits, return silence. Never force a new angle on an exhausted subject.

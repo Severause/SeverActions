@@ -812,6 +812,7 @@ Function EquipMultipleItems_Execute(Actor akActor, String itemNames)
     ; the shield off, which the preset would undo.
     Bool armorChanged = false
     Bool shieldWorn = akActor.GetEquippedShield() != None
+    String missing = ""
     String[] tokens = ParseCSVTrim(itemNames)
     Int ti = 0
     while ti < tokens.Length && count < 32
@@ -832,6 +833,8 @@ Function EquipMultipleItems_Execute(Actor akActor, String itemNames)
                     endif
                 endif
             endif
+        else
+            missing = _AddMissingName(missing, tokens[ti])
         endif
         ti += 1
     endwhile
@@ -858,7 +861,21 @@ Function EquipMultipleItems_Execute(Actor akActor, String itemNames)
 
     ResumeOutfitLock(akActor)
 
+    ; The line spoken with the action already treats the item as theirs. "By that name": the search is by name, so
+    ; an item they do carry can miss under another wording.
+    if missing != ""
+        SkyrimNetApi.RegisterEvent("equip_item_missing", akActor.GetDisplayName() + " looked for " + missing + " to put on, but found nothing by that name in their pack.", akActor, None)
+    endif
+
     Debug.Trace("[SeverActions_Outfit] EquipMultipleItems: Equipped " + count + " items")
+EndFunction
+
+String Function _AddMissingName(String missing, String itemName)
+{missing with itemName added, quoted: "'A', 'B'".}
+    if missing != ""
+        missing += ", "
+    endif
+    return missing + "'" + itemName + "'"
 EndFunction
 
 ; =============================================================================
@@ -888,6 +905,7 @@ Function UnequipMultipleItems_Execute(Actor akActor, String itemNames)
     Int removedCount = 0
     ; Only armor holds the preset (see EquipMultipleItems_Execute).
     Bool armorRemoved = false
+    String missing = ""
     String[] tokens = ParseCSVTrim(itemNames)
     Int ti = 0
     while ti < tokens.Length && removedCount < 32
@@ -898,6 +916,9 @@ Function UnequipMultipleItems_Execute(Actor akActor, String itemNames)
             if removed as Armor
                 armorRemoved = true
             endif
+        elseif !_FindWornByPhrase(akActor, tokens[ti])
+            ; A worn piece that stays on (a Devious Device) is not a missing one.
+            missing = _AddMissingName(missing, tokens[ti])
         endif
         ti += 1
     endwhile
@@ -915,6 +936,11 @@ Function UnequipMultipleItems_Execute(Actor akActor, String itemNames)
     endif
 
     ResumeOutfitLock(akActor)
+
+    ; Only when nothing came off: a second name for a piece just removed is not a missing one.
+    if missing != "" && removedCount == 0
+        SkyrimNetApi.RegisterEvent("unequip_item_missing", akActor.GetDisplayName() + " went to take off " + missing + ", but is not wearing anything called that.", akActor, None)
+    endif
 
     Debug.Trace("[SeverActions_Outfit] UnequipMultipleItems: Unequipped " + removedCount + " items")
 EndFunction
@@ -1321,10 +1347,9 @@ Form Function EquipSingleItemAndReturn(Actor akActor, String itemName)
     return foundForm
 EndFunction
 
-Form Function UnequipSingleItemInternal2(Actor akActor, String itemName)
-{Search worn items in C++, unequip via Papyrus UnequipItem. Returns the Form removed, or None on failure.
- Same name ladder as EquipSingleItemAndReturn (whole name first). Searched parenthetical-first,
- "Take off Dress (Blue)" pulled off whichever worn item starts with "Blue".}
+Form Function _FindWornByPhrase(Actor akActor, String itemName)
+{The worn item a phrase names, or None. Same name ladder as EquipSingleItemAndReturn (whole name first).
+ Searched parenthetical-first, "Take off Dress (Blue)" pulled off whichever worn item starts with "Blue".}
     String parenName = ResolveItemName(itemName)
     Form foundForm = SeverActionsNative.FindWornItemByName(akActor, itemName)
     if !foundForm && parenName != itemName
@@ -1343,6 +1368,13 @@ Form Function UnequipSingleItemInternal2(Actor akActor, String itemName)
             foundForm = SeverActionsNative.FindWornItemByName(akActor, strippedParen)
         endif
     endif
+    return foundForm
+EndFunction
+
+Form Function UnequipSingleItemInternal2(Actor akActor, String itemName)
+{Take off the worn item itemName names. Returns the Form removed, or None when nothing worn matches or it must
+ stay on.}
+    Form foundForm = _FindWornByPhrase(akActor, itemName)
     if !foundForm
         Debug.Trace("[SeverActions_Outfit] UnequipMultiple: '" + itemName + "' not worn")
         return None

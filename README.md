@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <code>141 Actions</code> &nbsp;&middot;&nbsp; <code>86 Prompt Templates</code>
+  <code>141 Actions</code> &nbsp;&middot;&nbsp; <code>88 Prompt Templates</code>
 </p>
 
 <p align="center">
@@ -37,6 +37,18 @@
 ---
 
 ## What's new in 4.9
+
+**4.9.6 Bound and Delivered**
+
+- **Kidnappings work at any distance**: a kidnapper travels to another town and brings the captive back by road, an
+  order needs no drop-off place, and the captive kneels while the guard stands.
+- **Recruited bandits and guards keep their face** when you visit a new place together.
+- **The World map follows the civil war**: each hold shows the court that sits in your save.
+- **Pictures, outfits and Bio Blocks work with all 254 full plugin slots in use.**
+- **NPCs keep their facts straight**: they notice gear they don't have, and only bring up in banter what they were
+  there for.
+- **And more**: tag-alongs who come when called, bodyguards who come off duty, plural item names, horses for Dremora
+  followers, and fertility notes for women only.
 
 **4.9.5 Signed and Sealed**
 
@@ -230,6 +242,7 @@ Opens). Every page has a **?** button that explains it.
 - **Prevent Follower Friendly Fire** (same page, on by default): a companion hit by a stray Shout, spell or arrow from
   you or another companion no longer turns on you. It covers every follower, a mustered war band and retainers guarding
   someone, but not someone merely tagging along. A companion who chooses to attack you leaves your service first.
+  Everyone who works for you, sworn camps included, is also kept from fighting each other or your companions.
 - **Keeping up**: followers who fall far behind are teleported to you and brought through load doors. Combat style
   (Healer and Coward among them) and Essential are on each companion's Profile tab.
 - **Portraits**: press Add portrait on the Companions page and pick any picture with the menu's own file browser;
